@@ -155,9 +155,55 @@ body[data-mode=auth] #app { padding: 0; scrollbar-width: thin }
 .auth > .link { margin: 8px -9px -6px; max-width: calc(100% + 18px) }
 .auth .join { margin-top: 10px; min-height: 44px; width: 100% }
 .auth .icon { width: 18px; height: 18px }
-.master-heading { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 550; color: #d4def3 }
-.master-heading .link { min-height: 28px; padding: 2px; font-size: 13px; gap: 5px }
-.master-setup > .input-row { margin-top: 4px }
+.setup #auth { gap: 10px }
+.master-setup { display: flex; flex-direction: column; gap: 10px }
+.master-setup .advice { margin-top: -4px; min-height: 37px }
+.master-setup .advice[hidden] { display: grid !important; visibility: hidden }
+.master-tools { display: flex; gap: 6px; justify-content: space-between; align-items: center }
+.master-setup .generate-master {
+  color: var(--aqua);
+  background-color: #69e5da10;
+  box-shadow: inset 0 0 0 1px #83eadd30;
+  border-radius: 12px;
+  padding: 8px 13px;
+  font-size: 13px;
+}
+#match {
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 550;
+  color: var(--warning);
+}
+#match[data-state=same] { color: var(--aqua) }
+#match .icon { width: 16px; height: 16px }
+.open-existing {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 18px;
+}
+#existing-title {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+#existing-title::before, #existing-title::after { content: ''; height: 1px; background: var(--line); flex: 1 }
+.open-existing .soft { min-height: 44px }
+.auth .input-row .tool { height: 44px; width: 44px; flex-basis: 44px }
+.auth .input-row { padding-right: 1px }
+.auth .input-row:has([aria-invalid=true]) { border-color: var(--warning) }
+.master-note { display: flex; align-items: center; gap: 8px; min-height: 25px; font-size: 13px; color: var(--muted) }
+.master-note .icon { width: 16px; height: 16px }
+@media (pointer: coarse) {
+  .auth .input-row .tool { height: 48px; width: 48px; flex-basis: 48px }
+  .auth .soft, .auth .primary, .auth .sensitive.recorded, .auth .master-note { min-height: 48px }
+  .setup .sensitive.recorded, .setup .master-note { margin-block: -6px }
+}
 .master-setup input[type=text] { font-family: Consolas, monospace; font-size: 15px }
 .advice { display: grid; gap: 2px; margin-top: 8px }
 .advice small { margin: 0; font-size: 12px }
@@ -516,8 +562,11 @@ dialog.import { width: min(560px, 100% - 24px) }
   .sensitive { font-size: 12px; gap: 4px }
   .input-row { padding-left: 10px; gap: 0 }
   .master-setup input[type=text] { font-size: clamp(12px, 3.7vw, 15px) }
-  .master-heading, .master-heading .link { font-size: 12px }
-  .auth .master-heading .icon { width: 16px; height: 16px }
+  .master-setup .generate-master { padding-inline: 10px; gap: 6px }
+  .setup.auth { padding: 18px 16px }
+  .setup .brand { margin-bottom: 10px }
+  .setup p { margin: 6px auto 12px }
+  .setup .open-existing { margin-top: 12px }
 }
 @media (max-height: 450px) {
   :root { --gap: 8px }

@@ -8,11 +8,11 @@ InstallDir "$LOCALAPPDATA\Programs\Velin"
 SetCompressor /SOLID lzma
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
-VIProductVersion "0.1.1.0"
+VIProductVersion "0.1.2.3"
 VIAddVersionKey "ProductName" "Velin"
 VIAddVersionKey "FileDescription" "Velin · Установка"
 VIAddVersionKey "LegalCopyright" "Velin contributors"
-VIAddVersionKey "FileVersion" "0.1.1"
+VIAddVersionKey "FileVersion" "0.1.2"
 !define MUI_ICON "..\assets\velin.ico"
 !define MUI_UNICON "..\assets\velin.ico"
 !define MUI_ABORTWARNING
@@ -37,7 +37,7 @@ Section
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\Velin.lnk" "$INSTDIR\Velin.exe"
   WriteRegStr HKCU "${UNINSTALL}" "DisplayName" "Velin"
-  WriteRegStr HKCU "${UNINSTALL}" "DisplayVersion" "0.1.1"
+  WriteRegStr HKCU "${UNINSTALL}" "DisplayVersion" "0.1.2"
   WriteRegStr HKCU "${UNINSTALL}" "DisplayIcon" "$INSTDIR\Velin.exe"
   WriteRegStr HKCU "${UNINSTALL}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${UNINSTALL}" "NoModify" 1

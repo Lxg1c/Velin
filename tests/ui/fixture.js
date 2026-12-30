@@ -20,7 +20,7 @@
   };
   // Test values only. Keep counters but never retain a submitted passphrase.
   const generated = n => 'M8?vT@7kB2!sZ6+qN4#a' + n.toString(36).padStart(4,'0');
-  const authMock = window.authMock = {generations:0, creates:0, resizes:[]};
+  const authMock = window.authMock = {generations:0, creates:0, resizes:[],holdGeneration:location.hash==='#new-pending'};
   let enabled = false;
   let phoneId = null;
   let polls = 0;
@@ -87,6 +87,13 @@
       }
     }
     const data=run();
-    setTimeout(()=>window.receive({id,ok:true,data}), cmd==='sync'?250:25);
+    const reply=()=>window.receive({id,ok:true,data});
+    if(cmd==='generateMaster' && authMock.holdGeneration) {
+      authMock.holdGeneration=false;
+      window.releaseGeneration=()=>{
+        delete window.releaseGeneration;
+        reply();
+      };
+    } else setTimeout(reply, cmd==='sync'?250:25);
   }};
 })();

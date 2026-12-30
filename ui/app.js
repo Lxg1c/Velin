@@ -334,9 +334,10 @@ function kbd(hotkey) {
   return hotkey.split('+').map(part => `<kbd>${escapeText(part)}</kbd>`).join('');
 }
 function secretInput(id, label, autocomplete = 'new-password') {
+  const name = label.toLowerCase();
   return `<div class="textbox"><label for="${id}">${label}</label>
-    <div class="input-row"><input required type="password" id="${id}" autocomplete="${autocomplete}">
-    ${tool('eye', 'show', 'Показать')}</div></div>`;
+    <div class="input-row"><input required type="password" id="${id}" autocomplete="${autocomplete}" spellcheck="false" autocapitalize="off">
+    ${tool('eye', 'show', 'Показать ' + name, `aria-controls="${id}" data-subject="${escapeText(name)}"`)}</div></div>`;
 }
 function cloudInputs() {
   return `<label class="textbox">Путь к файлу на WebDAV
@@ -430,59 +431,71 @@ function advise(area, value) {
   rating.dataset.score = score;
   $('span', rating).textContent = ['', 'Слабый', 'Средний', 'Хороший', 'Сильный'][score];
   $('small', area).textContent = score === 4 ? 'Используйте этот пароль только здесь.'
-    : size < 16 ? 'Лучше 16 символов или больше, без простых повторов.'
+    : size < 16 ? 'Лучше от 16 символов, без простых повторов.'
     : 'Избегайте повторов и частых сочетаний.';
 }
 
 function masterSetup() {
   return `<div class="master-setup">
-    <div class="master-heading">
-      <label for="master">Мастер-пароль</label>
-      <button type="button" class="link" data-act="generateMaster">${icon('dice')} Сгенерировать</button>
-    </div>
-    <div class="input-row">
-      <input id="master" required type="password" placeholder="Введите свой пароль" autocomplete="new-password">
-      ${tool('eye','show','Показать')}
-    </div>
+    ${secretInput('master', 'Мастер-пароль')}
     ${meter(true)}
+    ${secretInput('confirm', 'Подтверждение пароля')}
+    <div class="master-tools">
+      <button type="button" class="soft generate-master" data-act="generateMaster" aria-controls="master confirm">${icon('dice')} Сгенерировать</button>
+      <span id="match" role="status"></span>
+    </div>
   </div>
-  <div class="confirmation" hidden>${secretInput('confirm','Повторите мастер-пароль')}</div>
   <label class="sensitive recorded">
     <input id="recorded" required type="checkbox" disabled>
     <span>Я сохранил мастер-пароль</span>
-  </label>`;
+  </label>
+  <div class="master-note" hidden>${icon('lock')} Сохраните пароль в надёжном месте.</div>`;
+}
+
+function comparePasswords(form) {
+  const master = $('#master', form);
+  const confirm = $('#confirm', form);
+  const status = $('#match', form);
+  const ready = !!(master.value && confirm.value);
+  const same = ready && master.value === confirm.value;
+  const state = !ready ? 'empty' : same ? 'same' : 'different';
+  if (status.dataset.state !== state) {
+    status.dataset.state = state;
+    status.innerHTML = !ready ? '' : same ? icon('check') + 'Совпадают' : 'Не совпадают';
+  }
+  confirm.removeAttribute('aria-invalid');
+  $('.error', form).textContent = '';
 }
 
 function setMasterMode(form, generated) {
   form.dataset.source = generated ? 'generated' : 'manual';
-  const confirm = $('#confirm', form);
   const recorded = $('#recorded', form);
-  $('.confirmation', form).hidden = generated;
-  confirm.value = '';
-  confirm.required = !generated;
-  if (confirm.type !== 'password') toggleEye($('.confirmation [data-act=eye]', form));
   $('.recorded', form).hidden = !generated;
+  $('.master-note', form).hidden = generated;
   recorded.required = generated;
   recorded.checked = false;
   recorded.disabled = true;
-  $('.error', form).textContent = '';
+  comparePasswords(form);
   advise($('.advice', form), $('#master', form).value);
 }
 
 async function generateMaster(button) {
   const form = button.closest('form');
   const input = $('#master', form);
-  const original = input.value;
+  const confirm = $('#confirm', form);
+  const initial = !form.dataset.source;
   button.disabled = true;
   form.dataset.pending = 'true';
   try {
     const value = await request('generateMaster');
-    // Never overwrite user input or a different auth view with a late reply.
-    if (!form.isConnected || form.dataset.pending !== 'true' || input.value !== original) return;
-    if (input.type !== 'password') toggleEye($('.master-setup [data-act=eye]', form));
-    input.value = value;
+    // Typing in either field cancels a pending suggestion.
+    if (!form.isConnected || form.dataset.pending !== 'true') return;
+    for (const field of [input, confirm]) {
+      if (field.type !== 'password') toggleEye($('[data-act=eye]', field.closest('.input-row')));
+      field.value = value;
+    }
     setMasterMode(form, true);
-    if (device.os !== 'android') input.select();
+    if (initial && device.os !== 'android' && document.activeElement === input) input.select();
   } catch (error) {
     if (form.isConnected && form.dataset.pending === 'true') {
       if (!input.value) setMasterMode(form, false);
@@ -500,11 +513,11 @@ function auth(join = '') {
   const lan = join === 'joinLan';
   const android = device.os === 'android';
   const title = creating ? 'Создайте хранилище' : lan ? 'Подключение по Wi-Fi' : join ? 'Подключить WebDAV' : 'Хранилище закрыто';
-  app.innerHTML = `<section class="auth">
+  app.innerHTML = `<section class="auth${creating ? ' setup' : ''}">
     ${device.quick ? tool('hide', 'close', 'Закрыть') : ''}
     ${brand}
     <h1>${title}</h1>
-    <p>${creating ? 'Покажите и запишите пароль или введите свой. Без него восстановить доступ не получится.'
+    <p>${creating ? 'Покажите и запишите пароль или введите свой в оба поля. Сбросить пароль нельзя.'
       : lan ? lanHelp : join ? 'Укажите адрес существующего файла и введите его мастер-пароль.'
       : device.quick ? 'Введите мастер-пароль для быстрой вставки.' : 'Введите мастер-пароль для доступа к записям.'}</p>
     <form id="auth" autocomplete="off">
@@ -517,16 +530,26 @@ function auth(join = '') {
     </form>
     ${vault.exists ? !android && vault.phone ? `<button class="soft join" data-act="beginPhone">${icon('qr')} Войти с телефона</button>` : ''
       : join ? `<button class="link" data-act="create">${icon('back')} Создать новое</button>` :
-      `<button class="soft join" data-act="joinLan">${icon('wifi')} Подключить по Wi-Fi</button>
-       <button class="link subdued" data-act="join">${icon('cloud')} Открыть файл на WebDAV</button>`}
+      `<div class="open-existing" role="group" aria-labelledby="existing-title">
+        <div id="existing-title">Уже есть хранилище?</div>
+        <button class="soft" data-act="joinLan" aria-label="Подключить по Wi-Fi">${icon('wifi')} По Wi-Fi</button>
+        <button class="soft" data-act="join" aria-label="Открыть файл на WebDAV">${icon('cloud')} WebDAV</button>
+      </div>`}
     </section>`;
   const form = $('#auth');
   const input = $('#master');
   if (creating) {
-    input.oninput = () => {
+    const confirm = $('#confirm', form);
+    input.setAttribute('aria-describedby', 'strength strength-tip');
+    confirm.setAttribute('aria-describedby', 'match');
+    input.oninput = confirm.oninput = event => {
       delete form.dataset.pending;
-      if (form.dataset.source !== 'manual') setMasterMode(form, false);
-      else advise($('.advice', form), input.value);
+      if (!form.dataset.source || (event.target === input && form.dataset.source === 'generated')) {
+        setMasterMode(form, false);
+      } else {
+        comparePasswords(form);
+        if (event.target === input) advise($('.advice', form), input.value);
+      }
     };
     generateMaster($('[data-act=generateMaster]', form));
   }
@@ -537,12 +560,21 @@ function auth(join = '') {
     const master = input.value;
     if (creating) {
       if (form.dataset.pending === 'true') return;
+      const confirm = $('#confirm', form);
+      if (master !== confirm.value) {
+        confirm.setAttribute('aria-invalid', 'true');
+        confirm.focus();
+        return handleError('Исправьте подтверждение пароля.');
+      }
       if (form.dataset.source === 'generated') {
         if ($('#recorded').disabled || !$('#recorded').checked)
           return handleError('Покажите пароль и сохраните его перед созданием хранилища.');
-      } else if (master !== $('#confirm').value) return handleError('Пароли не совпадают.');
+      }
     }
     const args = lan ? { ...lanArgs(), master } : join ? { ...cloudArgs(), master } : { master };
+    for (const field of $$('.input-row input[type=text]', form)) {
+      toggleEye($('[data-act=eye]', field.closest('.input-row')));
+    }
     submit(form, async () => {
       vault = await request(creating ? 'create' : join || 'unlock', args);
       render();
@@ -570,11 +602,12 @@ function toggleEye(button) {
   const input = $('input', button.closest('.input-row'));
   const hidden = input.type === 'password';
   input.type = hidden ? 'text' : 'password';
-  if (hidden && input.id === 'master' && input.form?.dataset.source === 'generated') {
-    $('#recorded').disabled = false;
+  if (hidden && input.form?.dataset.source === 'generated' && input.value === $('#master', input.form).value) {
+    $('#recorded', input.form).disabled = false;
   }
   button.innerHTML = icon(hidden ? 'hide' : 'show');
-  button.title = hidden ? 'Скрыть' : 'Показать';
+  const verb = hidden ? 'Скрыть' : 'Показать';
+  button.title = button.dataset.subject ? verb + ' ' + button.dataset.subject : verb;
   button.setAttribute('aria-label', button.title);
 }
 
@@ -982,7 +1015,7 @@ function connectionPanel() {
       </div>
       <button class="link subdued" data-act="connect">${icon('cloud')} Подключить WebDAV</button>` :
       `${host ? `
-        <p>На другом устройстве выберите «Подключить по Wi-Fi». Оставьте оба хранилища открытыми в доверенной сети.</p>
+        <p>На другом устройстве выберите «По Wi-Fi» на первом экране. Оставьте оба хранилища открытыми в доверенной сети.</p>
         ${link.addresses?.length > 1 ? `<label class="addresses">IP-адрес
           <select id="lan-address">${link.addresses.map(ip => `<option>${escapeText(ip)}</option>`).join('')}</select>
         </label>` : `<div class="addresses">${escapeText(link.url || 'Нет адреса локальной сети')}</div>`}
