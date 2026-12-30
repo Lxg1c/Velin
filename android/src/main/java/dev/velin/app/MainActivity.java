@@ -3,6 +3,8 @@ package dev.velin.app;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.KeyguardManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -14,6 +16,7 @@ import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -43,8 +46,9 @@ import org.json.JSONObject;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.SequenceInputStream;
+import java.security.GeneralSecurityException;
+import java.util.Arrays;
 import java.util.Collections;
-import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -54,6 +58,8 @@ public final class MainActivity extends Activity {
     private static native String nativeRequest(String directory, String request);
     private static native void nativeLock();
     private static native boolean nativeExpire();
+    private static native byte[] nativeDeviceMaterial();
+    private static native String nativeFinishDevice(long id, byte[] material, String desktopCode);
 
     // Nothing is hosted at this URL. Only the three packaged resources below can load.
     private static final String ORIGIN = "https://appassets.androidplatform.net";
@@ -64,12 +70,15 @@ public final class MainActivity extends Activity {
     private WebView web;
     private volatile WebMessagePort port;
     private String directory;
-    private static final int CAMERA = 7, CSV = 8;
+    private static final int CAMERA = 7;
     private QrScanner scanner;
     private long scanId;
     private boolean waitingForPermission;
-    private boolean resumed;
+    private volatile boolean resumed;
+    private volatile DeviceJob current;
+    private boolean scanningApproval;
     private ValueCallback<Uri[]> chooser;
+    private DocumentKind selectedKind;
     private long pickerDeadline;
     private final Runnable pickerTimeout = () -> {
         if (chooser != null) {
@@ -112,6 +121,8 @@ public final class MainActivity extends Activity {
         if (chooser != null && SystemClock.elapsedRealtime() >= pickerDeadline) closeVault();
         if (web == null) showVault();
         if (scanId != 0 && !waitingForPermission && scanner == null) openCamera();
+        if (web != null && chooser == null) web.setVisibility(View.VISIBLE);
+        advancePrompt();
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -135,21 +146,24 @@ public final class MainActivity extends Activity {
         settings.setGeolocationEnabled(false);
         settings.setJavaScriptEnabled(true);
         web.setWebViewClient(new LocalOnly());
-        web.setWebChromeClient(new CsvPicker());
+        web.setWebChromeClient(new DocumentPicker());
         root.addView(web);
         web.loadUrl(HOME);
     }
 
     @Override protected void onPause() {
         resumed = false;
-        // Keep the first-run form under the Android CAMERA permission dialog.
-        // Only the explicit document picker can suspend an unlocked session.
-        if (!waitingForPermission && chooser == null) closeVault();
+        // A system authentication dialog may briefly pause the activity.
+        // No key operation is allowed until it is foreground and focused again.
+        DeviceJob job = current;
+        if (waitingForPermission || (job != null && job.prompting)) {
+            if (web != null) web.setVisibility(View.INVISIBLE);
+        } else if (chooser == null) closeVault();
         super.onPause();
     }
 
     @Override protected void onStop() {
-        if (chooser == null && !waitingForPermission) closeVault();
+        if (chooser == null && (!waitingForPermission || current != null)) closeVault();
         super.onStop();
     }
 
@@ -165,13 +179,16 @@ public final class MainActivity extends Activity {
         main.removeCallbacks(pickerTimeout);
         WebMessagePort previous = port;
         port = null; // Reject pending work and replies from a previous interaction.
+        cancelDevice();
         WORK.execute(MainActivity::nativeLock);
         if (scanner != null) scanner.close();
         scanner = null;
         waitingForPermission = false;
+        scanningApproval = false;
         scanId = 0;
         if (chooser != null) chooser.onReceiveValue(null);
         chooser = null;
+        selectedKind = null;
         if (previous != null) previous.close();
         if (web != null) {
             root.removeView(web);
@@ -182,7 +199,10 @@ public final class MainActivity extends Activity {
 
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        if (focused) PrivateClipboard.clearIfDue(this);
+        if (focused) {
+            PrivateClipboard.clearIfDue(this);
+            advancePrompt();
+        }
     }
 
     private final class LocalOnly extends WebViewClient {
@@ -276,11 +296,22 @@ public final class MainActivity extends Activity {
             try {
                 if (packet == null) throw new JSONException("No response");
                 JSONObject envelope = new JSONObject(packet);
+                if (envelope.has("device")) {
+                    deviceAction(sender, envelope.getLong("id"), envelope.getString("device"),
+                            envelope.optString("linked", ""));
+                    return;
+                }
                 if (envelope.has("scanQr")) {
-                    if (resumed && scanId == 0) requestCamera(envelope.getLong("scanQr"));
+                    if (resumed && scanId == 0 && current == null) requestCamera(envelope.getLong("scanQr"), false);
+                    else reply(sender, envelope.getLong("scanQr"), null, "Сканирование недоступно.");
                     return;
                 }
                 JSONObject response = envelope.getJSONObject("response");
+                JSONObject state = response.optJSONObject("data");
+                if (current != null && state != null && state.has("unlocked") && !state.optBoolean("unlocked")) {
+                    restart();
+                    return;
+                }
                 if (envelope.has("clipboard") && (!hasWindowFocus()
                         || !PrivateClipboard.copy(this, envelope.getString("clipboard")))) {
                     response.put("ok", false).put("error", "Не удалось скопировать значение.");
@@ -293,13 +324,19 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private void requestCamera(long id) {
+    private void requestCamera(long id, boolean approval) {
         scanId = id;
+        scanningApproval = approval;
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             openCamera();
         } else {
             waitingForPermission = true;
-            requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA);
+            try {
+                requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA);
+            } catch (RuntimeException unavailable) {
+                waitingForPermission = false;
+                scanResult(null, "Камера недоступна.");
+            }
         }
     }
 
@@ -308,56 +345,268 @@ public final class MainActivity extends Activity {
         if (code != CAMERA || !waitingForPermission) return;
         waitingForPermission = false;
         if (grants.length == 0 || grants[0] != PackageManager.PERMISSION_GRANTED) {
-            scanResult(null, "Нет доступа к камере. Введите код вручную.");
+            scanResult(null, scanningApproval ? "Для подтверждения на компьютере нужен доступ к камере."
+                    : "Нет доступа к камере. Введите код вручную.");
         } else if (resumed) {
             openCamera();
         }
     }
 
     private void openCamera() {
-        scanner = new QrScanner(this, this::scanResult);
+        scanner = new QrScanner(this, scanningApproval, this::scanResult);
         scanner.start(this);
     }
 
     private void scanResult(String code, String error) {
         scanner = null;
         if (port == null || scanId == 0) return;
+        long id = scanId;
+        scanId = 0;
+        if (scanningApproval) {
+            scanningApproval = false;
+            DeviceJob job = current;
+            if (job == null || id != job.id || !"approveDesktop".equals(job.action)) return;
+            String address = PairCode.desktopAddress(code);
+            if (address == null || !resumed) {
+                finishDevice(job, null, error != null ? error : "Сканирование отменено.");
+                return;
+            }
+            if (!address.equals(job.linked)) {
+                finishDevice(job, null, "QR-код не соответствует привязанному компьютеру.");
+                return;
+            }
+            // This QR stays native. The user sees the target before Android authenticates.
+            job.desktopCode = code;
+            job.confirmation = new AlertDialog.Builder(this)
+                    .setTitle("Открыть Velin на компьютере?")
+                    .setMessage("Адрес компьютера · " + address
+                            + "\n\nПодтвердите, только если сами запросили вход на своём компьютере. "
+                            + "После подтверждения на нём будут доступны все записи.")
+                    .setPositiveButton("Продолжить", (dialog, which) -> {
+                        job.confirmation = null;
+                        if (current == job) preparePrompt(job);
+                    })
+                    .setNegativeButton("Отмена", (dialog, which) -> finishDevice(job, null, CANCELLED))
+                    .setOnCancelListener(dialog -> finishDevice(job, null, CANCELLED))
+                    .create();
+            job.confirmation.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            job.confirmation.show();
+            job.confirmation.getButton(AlertDialog.BUTTON_POSITIVE).setFilterTouchesWhenObscured(true);
+            return;
+        }
+        reply(port, id, code, error);
+    }
+
+    private void reply(WebMessagePort sender, long id, Object data, String error) {
+        if (sender != port || sender == null) return;
         try {
-            JSONObject reply = new JSONObject().put("id", scanId).put("ok", code != null);
-            if (code != null) reply.put("data", code);
+            JSONObject reply = new JSONObject().put("id", id).put("ok", error == null);
+            if (error == null) reply.put("data", data == null ? JSONObject.NULL : data);
             else reply.put("error", error);
-            scanId = 0;
-            port.postMessage(new WebMessage(reply.toString()));
+            sender.postMessage(new WebMessage(reply.toString()));
         } catch (JSONException failure) {
             restart();
         }
     }
 
-    private final class CsvPicker extends WebChromeClient {
+    private static final String CANCELLED = "Подтверждение отменено.";
+    private static final String DEVICE_ERROR = "Подтверждение Android недоступно. "
+            + "Откройте хранилище мастер-паролем и проверьте настройки входа.";
+
+    private static final class DeviceJob {
+        final WebMessagePort sender;
+        final long id;
+        final String action;
+        final String linked;
+        final CancellationSignal cancel = new CancellationSignal();
+        final long deadline = SystemClock.elapsedRealtime() + 120_000;
+        AlertDialog confirmation;
+        String desktopCode;
+        DeviceKey key;
+        boolean prompting;
+        boolean authorized;
+        boolean finishing;
+
+        DeviceJob(WebMessagePort sender, long id, String action, String linked) {
+            this.sender = sender;
+            this.id = id;
+            this.action = action;
+            this.linked = linked;
+        }
+    }
+
+    private final Runnable deviceTimeout = () -> {
+        if (current != null) restart();
+    };
+
+    private void deviceAction(WebMessagePort sender, long id, String action, String linked) {
+        if ("deviceStatus".equals(action)) {
+            WORK.execute(() -> {
+                JSONObject data = new JSONObject();
+                boolean available = false, enabled = false;
+                try {
+                    if (Build.VERSION.SDK_INT >= 30) {
+                        enabled = DeviceKey.enabled(this);
+                        available = DeviceKey.available(this);
+                    }
+                } catch (GeneralSecurityException | IOException | RuntimeException ignored) {
+                    // Master-password access remains independent of the platform key.
+                }
+                try {
+                    data.put("available", available).put("enabled", enabled);
+                    main.post(() -> reply(sender, id, data, null));
+                } catch (JSONException ignored) {
+                    main.post(() -> reply(sender, id, null, DEVICE_ERROR));
+                }
+            });
+            return;
+        }
+        if (Build.VERSION.SDK_INT < 30 || current != null || !resumed || !hasWindowFocus()
+                || chooser != null || scanId != 0 || !screenUnlocked()) {
+            reply(sender, id, null, DEVICE_ERROR);
+            return;
+        }
+        DeviceJob job = new DeviceJob(sender, id, action, linked);
+        current = job;
+        main.postDelayed(deviceTimeout, 120_000);
+        if ("approveDesktop".equals(action) || "disableDevice".equals(action)) {
+            WORK.execute(() -> {
+                if (!live(job)) return;
+                try {
+                    if ("disableDevice".equals(action)) {
+                        DeviceKey.disable(this);
+                        main.post(() -> finishDevice(job, null, null));
+                    } else if (DeviceKey.enabled(this) && DeviceKey.available(this)) {
+                        main.post(() -> {
+                            if (live(job) && hasWindowFocus()) requestCamera(id, true);
+                            else finishDevice(job, null, CANCELLED);
+                        });
+                    } else main.post(() -> finishDevice(job, null, DEVICE_ERROR));
+                } catch (GeneralSecurityException | IOException | RuntimeException failed) {
+                    main.post(() -> finishDevice(job, null, DEVICE_ERROR));
+                }
+            });
+        } else preparePrompt(job);
+    }
+
+    private boolean screenUnlocked() {
+        KeyguardManager manager = getSystemService(KeyguardManager.class);
+        return manager != null && !manager.isDeviceLocked();
+    }
+
+    private boolean live(DeviceJob job) {
+        return resumed && current == job && port == job.sender && !job.cancel.isCanceled()
+                && SystemClock.elapsedRealtime() < job.deadline && screenUnlocked();
+    }
+
+    private void preparePrompt(DeviceJob job) {
+        WORK.execute(() -> {
+            if (!live(job)) return;
+            try {
+                DeviceKey key = DeviceKey.prepare(this, "enableDevice".equals(job.action));
+                main.post(() -> {
+                    if (current != job) return;
+                    job.key = key;
+                    advancePrompt();
+                });
+            } catch (GeneralSecurityException | IOException | RuntimeException failed) {
+                main.post(() -> finishDevice(job, null, DEVICE_ERROR));
+            }
+        });
+    }
+
+    // The system can deliver its result before Window focus returns. Only
+    // consume the exact authorized Cipher on this same foreground activity.
+    private void advancePrompt() {
+        DeviceJob job = current;
+        if (job == null || job.key == null || job.finishing || !live(job) || !hasWindowFocus()) return;
+        if (!job.prompting) {
+            job.prompting = true;
+            try {
+                job.key.authenticate(this, PairCode.desktopAddress(job.desktopCode), job.cancel, ok -> {
+                    if (current != job || job.finishing) return;
+                    if (!ok) {
+                        finishDevice(job, null, CANCELLED);
+                        return;
+                    }
+                    job.authorized = true;
+                    advancePrompt();
+                });
+            } catch (RuntimeException failed) {
+                finishDevice(job, null, DEVICE_ERROR);
+            }
+        } else if (job.authorized) {
+            job.finishing = true;
+            job.prompting = false;
+            WORK.execute(() -> consumeCipher(job));
+        }
+    }
+
+    private void consumeCipher(DeviceJob job) {
+        if (!live(job)) return;
+        byte[] material = null;
+        try {
+            if ("enableDevice".equals(job.action)) {
+                material = nativeDeviceMaterial();
+                if (!live(job)) return;
+                job.key.wrap(this, material);
+                main.post(() -> finishDevice(job, null, null));
+            } else {
+                if ("approveDesktop".equals(job.action) && PairCode.desktopAddress(job.desktopCode) == null) {
+                    throw new GeneralSecurityException();
+                }
+                material = job.key.unwrap();
+                if (!live(job)) return;
+                String packet = nativeFinishDevice(job.id, material, job.desktopCode);
+                main.post(() -> finishDevice(job, packet, packet == null ? DEVICE_ERROR : null));
+            }
+        } catch (GeneralSecurityException | IOException | RuntimeException failed) {
+            main.post(() -> finishDevice(job, null, DEVICE_ERROR));
+        } finally {
+            if (material != null) Arrays.fill(material, (byte) 0);
+        }
+    }
+
+    private void finishDevice(DeviceJob job, String packet, String error) {
+        if (current != job) return;
+        cancelDevice();
+        if (port != job.sender) return;
+        if (packet != null) job.sender.postMessage(new WebMessage(packet));
+        else reply(job.sender, job.id, null, error);
+    }
+
+    private void cancelDevice() {
+        DeviceJob job = current;
+        current = null;
+        main.removeCallbacks(deviceTimeout);
+        if (job != null) {
+            job.cancel.cancel();
+            if (job.confirmation != null) job.confirmation.dismiss();
+        }
+    }
+
+    private final class DocumentPicker extends WebChromeClient {
         @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> result,
                                                     FileChooserParams params) {
-            boolean acceptsCsv = false;
-            for (String type : params.getAcceptTypes()) {
-                if (".csv".equals(type) || "text/csv".equals(type)) acceptsCsv = true;
-            }
-            if (view != web || !resumed || chooser != null || !acceptsCsv
+            DocumentKind kind = DocumentKind.fromInput(params.getAcceptTypes());
+            if (view != web || !resumed || current != null || chooser != null || kind == null
                     || params.getMode() != FileChooserParams.MODE_OPEN || params.isCaptureEnabled()) {
                 result.onReceiveValue(null);
                 return true;
             }
             Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT)
                     .addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType("*/*")
-                    .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
-                            "text/csv", "text/plain", "application/csv", "application/vnd.ms-excel",
-                            "text/comma-separated-values"})
+                    .setType(kind == DocumentKind.ICON ? "image/*" : "*/*")
+                    .putExtra(Intent.EXTRA_MIME_TYPES, kind.mimeTypes())
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            if (kind == DocumentKind.ICON) picker.putExtra(Intent.EXTRA_LOCAL_ONLY, true);
+            selectedKind = kind;
             chooser = result;
             web.setVisibility(View.INVISIBLE);
             pickerDeadline = SystemClock.elapsedRealtime() + 45_000;
             main.postDelayed(pickerTimeout, 45_000);
             try {
-                startActivityForResult(picker, CSV);
+                startActivityForResult(picker, kind.requestCode);
             } catch (RuntimeException unavailable) {
                 finishPicker(result, null);
             }
@@ -367,7 +616,8 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != CSV || chooser == null) return;
+        DocumentKind kind = selectedKind;
+        if (kind == null || requestCode != kind.requestCode || chooser == null) return;
         ValueCallback<Uri[]> current = chooser;
         Uri uri = resultCode == RESULT_OK && data != null && data.getClipData() == null
                 ? data.getData() : null;
@@ -377,23 +627,31 @@ public final class MainActivity extends Activity {
         }
         // A document provider can block. Don't stall the vault worker or the UI.
         new Thread(() -> {
-            boolean valid = isCsv(uri);
+            boolean valid = isAllowedDocument(uri, kind);
             main.post(() -> {
                 if (chooser != current) return;
-                if (!valid) Toast.makeText(this, "Выберите CSV до 4 МБ.", Toast.LENGTH_SHORT).show();
+                if (!valid) Toast.makeText(this, kind == DocumentKind.ICON
+                        ? "Выберите PNG, JPEG или WebP до 4 МБ." : "Выберите CSV до 4 МБ.",
+                        Toast.LENGTH_SHORT).show();
                 finishPicker(current, valid ? uri : null);
             });
         }, "Velin document").start();
     }
 
-    private boolean isCsv(Uri uri) {
+    private boolean isAllowedDocument(Uri uri, DocumentKind kind) {
         String[] columns = {OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE};
-        try (Cursor metadata = getContentResolver().query(uri, columns, null, null, null)) {
-            if (metadata == null || !metadata.moveToFirst()) return false;
-            String name = metadata.getString(0);
-            return name != null && name.toLowerCase(Locale.ROOT).endsWith(".csv")
-                    && (metadata.isNull(1) || metadata.getLong(1) <= 4L * 1024 * 1024);
-        } catch (RuntimeException denied) {
+        try {
+            String mime = kind == DocumentKind.ICON ? getContentResolver().getType(uri) : null;
+            try (Cursor metadata = getContentResolver().query(uri, columns, null, null, null)) {
+                if (metadata == null || !metadata.moveToFirst()) return false;
+                Long bytes = metadata.isNull(1) ? null : metadata.getLong(1);
+                if (!kind.allows(metadata.getString(0), mime, bytes)) return false;
+                if (kind == DocumentKind.CSV && bytes != null) return true;
+            }
+            try (InputStream stream = getContentResolver().openInputStream(uri)) {
+                return kind.checkStream(stream, mime);
+            }
+        } catch (IOException | RuntimeException denied) {
             return false;
         }
     }
@@ -405,6 +663,7 @@ public final class MainActivity extends Activity {
         }
         main.removeCallbacks(pickerTimeout);
         chooser = null;
+        selectedKind = null;
         web.setVisibility(View.VISIBLE);
         current.onReceiveValue(selected == null ? null : new Uri[]{selected});
     }

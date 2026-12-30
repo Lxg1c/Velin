@@ -12,6 +12,7 @@ const escapeText = text => String(text ?? '').replace(/[&<>"']/g, c => ({
 })[c]);
 
 const glyphs = {
+  image: 'M6 3h12q3 0 3 3v12q0 3-3 3H6q-3 0-3-3V6q0-3 3-3ZM3 17l5-5 4 4 4-5 5 5M15 8h.1',
   add: 'M12 5v14M5 12h14',
   close: 'M6 6l12 12M6 18 18 6',
   back: 'm10 5-7 7 7 7M3 12h18',
@@ -20,6 +21,8 @@ const glyphs = {
   search: 'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0ZM16 16l5 5',
   cloud: 'M7.5 19a5.5 5.5 0 0 1-1.6-10.8A7 7 0 0 1 19.5 10 4.65 4.65 0 0 1 18 19Z',
   wifi: 'M2 8q10-9 20 0M5.5 12q6.5-6 13 0M9 16q3-3 6 0M12 20h.01',
+  phone: 'M8 2h8q3 0 3 3v14q0 3-3 3H8q-3 0-3-3V5q0-3 3-3ZM10 18h4M10 5h4',
+  desktop: 'M5 4h14q3 0 3 3v7q0 2-3 2H5q-3 0-3-2V7q0-3 3-3ZM12 16v4m-5 0h10',
   qr: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h4m-7 0v4h3m4-7h.01M21 21h.01',
   download: 'M12 3v12m-5-5 5 5 5-5M4 16v3q0 2 2 2h12q2 0 2-2v-3',
   sync: 'M3 11a9 9 0 0 1 15-6l3 3m0-5v5h-5M21 13a9 9 0 0 1-15 6l-3-3m0 5v-5h5',
@@ -57,23 +60,131 @@ const logo = `<svg viewBox="0 0 64 64" class="logo" aria-hidden="true">
 </svg>`;
 const brand = `<div class="brand">${logo}Velin</div>`;
 
-// Local marks only. Fetching favicons would leak the user's service names.
-const marks = {
-  steam: '<circle cx="16" cy="16" r="16" fill="#102640"/><path fill="none" stroke="white" stroke-width="3.1" d="m0 17 10.5 4.8m2.8-1.5 6-7"/><g stroke="white" fill="#102640"><circle cx="21" cy="11" r="6.5" stroke-width="2.1"/><circle cx="21" cy="11" r="4" stroke-width="1.1"/><circle cx="11.5" cy="22.3" r="4.3" stroke-width="1.8"/></g><path stroke="white" stroke-width="5.6" stroke-linecap="round" d="m6 19.9 5.4 2.4"/>',
-  telegram: '<path fill="white" d="M4 15 26.4 6q2.25-1.05 1.9 1.2L24.8 25q-.48 2.35-2.8 1l-9-6.5L23 10q.7-.85-.4-.4l-12.5 8.1L4 16q-1.2-.54 0-1Z"/>',
-  discord: '<path fill="white" fill-rule="evenodd" d="M4 22Q3 16 8 7l5-1 1 2h4l1-2 5 1q5 9 4 15l-6 3-2-3q-4 1-8 0l-2 3Zm10-6a2.3 2.7 0 1 0-4.6 0 2.3 2.7 0 1 0 4.6 0m8.6 0a2.3 2.7 0 1 0-4.6 0 2.3 2.7 0 1 0 4.6 0"/>',
-  google: '<path stroke-width="5.4" fill="none" stroke="#4285f4" d="M16 16h10a10.5 10.5 0 0 1-4 8.4"/><path stroke-width="5.4" fill="none" stroke="#34a853" d="M22.4 24.2A10.5 10.5 0 0 1 6.5 20"/><path stroke-width="5.4" fill="none" stroke="#fbbc04" d="M6.5 20.6a10.5 10.5 0 0 1 0-9.2"/><path stroke-width="5.4" fill="none" stroke="#ea4335" d="M6.5 11.4a10.5 10.5 0 0 1 16.4-3.3"/>',
-  spotify: '<path stroke="black" stroke-width="3" stroke-linecap="round" fill="none" d="M5 11q11-4 22 2M7 16q10-3.5 18 2M9 21q7-2 14 2"/>',
-  microsoft: '<path fill="#f35325" d="M4 4h11v11H4z"/><path fill="#81bc06" d="M17 4h11v11H17z"/><path fill="#05a6f0" d="M4 17h11v11H4z"/><path fill="#ffba08" d="M17 17h11v11H17z"/>',
-  netflix: '<path fill="#c60815" d="M9 4h5v24H9zm9 0h5v24h-5z"/><path fill="#fd0d20" d="M9 4h5l9 24h-5z"/>'
-};
-function avatar(title) {
-  const name = title.trim().toLowerCase().split(/[^a-z]+/)[0];
-  const mark = Object.hasOwn(marks, name) ? name : '';
-  const fallback = ((title.codePointAt(0) || 0) + title.length) % 6;
-  return `<span aria-hidden="true" class="avatar ${mark || 'color' + fallback}">${mark
-    ? `<svg viewBox="0 0 32 32">${marks[mark]}</svg>`
-    : escapeText(Array.from(title.trim())[0]?.toUpperCase() || '•')}</span>`;
+// Only a user-selected 48×48 RGBA bitmap can become an account icon. No URLs,
+// encoded files, metadata, or markup cross the vault bridge.
+const avatarSize = 48;
+const avatarLength = avatarSize * avatarSize * 4;
+const invalidIcon = 'Выберите изображение PNG, JPEG или WebP до 4 МБ.';
+function paintAvatar(parent, encoded) {
+  if (typeof encoded !== 'string' || encoded.length !== avatarLength * 4 / 3 ||
+      !/^[A-Za-z0-9+/]+$/.test(encoded)) return;
+  const bytes = atob(encoded);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = avatarSize;
+  canvas.className = 'avatar';
+  canvas.setAttribute('aria-hidden', 'true');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const pixels = ctx.createImageData(avatarSize, avatarSize);
+  for (let i = 0; i < bytes.length; i++) pixels.data[i] = bytes.charCodeAt(i);
+  ctx.putImageData(pixels, 0, 0);
+  parent.insertBefore(canvas, $('.label', parent) || parent.firstChild);
+}
+
+function rasterType(data) {
+  const view = new DataView(data);
+  const u8 = offset => view.getUint8(offset);
+  const u16 = offset => view.getUint16(offset);
+  const u32 = offset => view.getUint32(offset);
+  const le24 = offset => view.getUint16(offset, true) + (u8(offset + 2) << 16);
+  // Bound decoded memory as well as file size before invoking the platform decoder.
+  function check(type, w, h) {
+    if (!w || !h || w * h > 16777216) throw 'Выберите изображение до 16 мегапикселей.';
+    return type;
+  }
+  if (data.byteLength < 24) throw invalidIcon;
+  if (u32(0) === 0x89504e47 && u32(4) === 0x0d0a1a0a && u32(12) === 0x49484452) {
+    return check('image/png', u32(16), u32(20));
+  }
+  if (u16(0) === 0xffd8) {
+    // Read the JPEG frame dimensions, skipping APP and other metadata segments.
+    let p = 2;
+    while (p + 9 < data.byteLength && u8(p) === 0xff) {
+      while (p < data.byteLength && u8(p) === 0xff) p++;
+      if (p + 8 >= data.byteLength) break;
+      const marker = u8(p++);
+      const length = u16(p);
+      if (length < 2 || p + length > data.byteLength || marker === 0xda) break;
+      if (marker >= 0xc0 && marker <= 0xcf && ![0xc4,0xc8,0xcc].includes(marker)) {
+        return check('image/jpeg', u16(p + 5), u16(p + 3));
+      }
+      p += length;
+    }
+  }
+  if (data.byteLength >= 30 && u32(0) === 0x52494646 && u32(8) === 0x57454250) {
+    const chunk = u32(12);
+    if (chunk === 0x56503858) return check('image/webp', le24(24) + 1, le24(27) + 1);
+    if (chunk === 0x5650384c && u8(20) === 0x2f) {
+      const dims = view.getUint32(21, true);
+      return check('image/webp', 1 + (dims & 0x3fff), 1 + ((dims >>> 14) & 0x3fff));
+    }
+    if (chunk === 0x56503820 && u8(23) === 0x9d && u16(24) === 0x012a) {
+      return check('image/webp', view.getUint16(26, true) & 0x3fff, view.getUint16(28, true) & 0x3fff);
+    }
+  }
+  throw invalidIcon;
+}
+async function shrinkAvatar(file) {
+  if (!file.size || file.size > 4 * 1024 * 1024) throw invalidIcon;
+  const data = await file.arrayBuffer();
+  const type = rasterType(data);
+  if (file.type && file.type !== type) throw invalidIcon;
+  const source = await createImageBitmap(new Blob([data], { type }));
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = avatarSize;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    const scale = avatarSize / Math.max(source.width, source.height);
+    const width = Math.max(1, Math.round(source.width * scale));
+    const height = Math.max(1, Math.round(source.height * scale));
+    ctx.drawImage(source, Math.floor((avatarSize - width) / 2), Math.floor((avatarSize - height) / 2), width, height);
+    const pixels = ctx.getImageData(0, 0, avatarSize, avatarSize).data;
+    return btoa(String.fromCharCode(...pixels));
+  } finally { source.close(); }
+}
+
+function avatarEditor(form, original) {
+  const container = $('.avatar-editor', form);
+  const input = $('#avatar-file', form);
+  const choose = $('[data-act=chooseAvatar]', form);
+  const remove = $('[data-act=removeAvatar]', form);
+  const save = $('button[type=submit]', form);
+  const error = $('.avatar-error', form);
+  let current = original || '';
+  function preview() {
+    $('canvas', container)?.remove();
+    if (current) paintAvatar(container, current);
+    choose.innerHTML = icon('image') + (current ? 'Заменить иконку' : 'Добавить иконку');
+    remove.hidden = !current;
+  }
+  preview();
+  choose.onclick = () => input.click();
+  remove.onclick = () => {
+    error.textContent = '';
+    current = '';
+    preview();
+  };
+  input.onchange = async () => {
+    const file = input.files[0];
+    if (!file || input.disabled) return;
+    input.value = '';
+    error.textContent = '';
+    input.disabled = choose.disabled = remove.disabled = save.disabled = true;
+    choose.textContent = 'Загрузка…';
+    try {
+      const value = await shrinkAvatar(file);
+      if (form.isConnected) current = value;
+    } catch (reason) {
+      if (form.isConnected) error.textContent = typeof reason === 'string' ? reason : invalidIcon;
+    } finally {
+      if (form.isConnected) {
+        preview();
+        input.disabled = choose.disabled = remove.disabled = save.disabled = false;
+      }
+    }
+  };
+  return () => input.disabled ? null : current;
 }
 
 
@@ -89,6 +200,10 @@ let quickEntry = null;
 let cursor = 0;
 let noticeTimer;
 let touched = 0;
+let deviceLogin = { available: false, enabled: false };
+let phoneTimer;
+let phoneView = null;
+let sizeObserver;
 const pending = new Map();
 const cancelled = Symbol('locked');
 
@@ -122,6 +237,8 @@ window.receive = message => {
 };
 
 function clearSession() {
+  stopPhone();
+  sizeObserver?.disconnect();
   session++;
   pending.forEach(task => task.reject(cancelled));
   pending.clear();
@@ -144,6 +261,13 @@ async function start() {
     const [platform, state] = await Promise.all([request('platform'), request('state')]);
     device = platform;
     vault = state;
+    if (device.os === 'android') {
+      try { deviceLogin = await request('deviceStatus'); }
+      catch (error) {
+        if (error === cancelled) return;
+        deviceLogin = { available: false, enabled: false };
+      }
+    }
     render();
     if (device.hotkeyError && !device.quick) alertUser('Сочетание занято. Выберите другое в настройках.', true);
     if (vault.unlocked) autoSync();
@@ -247,46 +371,179 @@ async function scanQr(button) {
   } finally { button.disabled = false; }
 }
 const errorArea = '<div role="alert" class="error"></div>';
+function resizeWindow(mode) {
+  sizeObserver?.disconnect();
+  document.body.dataset.mode = mode;
+  if (device.os === 'android') return;
+  const panel = $('.auth', app);
+  let lastHeight = -1;
+  const fit = () => {
+    if (panel && !panel.isConnected) return;
+    const height = panel ? Math.ceil(panel.getBoundingClientRect().height) : mode === 'main' ? 640 : 480;
+    if (lastHeight === height) return;
+    lastHeight = height;
+    request('resize', { mode, height }).catch(handleError);
+  };
+  fit();
+  if (mode === 'auth' && panel && window.ResizeObserver) {
+    sizeObserver = new ResizeObserver(fit);
+    sizeObserver.observe(panel);
+  }
+}
+
 function render() {
   document.body.classList.toggle('compact', device.quick);
-  if (!vault.unlocked) auth();
-  else if (device.quick) picker();
+  if (!vault.unlocked) return auth();
+  if (device.quick) picker();
   else home();
+  resizeWindow(device.quick ? 'quick' : 'main');
+}
+
+function meter(isMaster = false) {
+  return `<div class="advice" aria-live="polite">
+    <div class="strength" ${isMaster ? 'id="strength"' : ''}>
+      <i></i><i></i><i></i><i></i><span></span>
+    </div>
+    <small ${isMaster ? 'id="strength-tip"' : ''}></small>
+  </div>`;
+}
+
+// An offline hint, never a gate. Avoid precise estimates or sending text elsewhere.
+function advise(area, value) {
+  const size = Array.from(value).length;
+  area.hidden = !size;
+  if (!size) return;
+  const folded = value.toLowerCase();
+  const distinct = new Set(folded).size;
+  const sequences = ['0123456789', 'abcdefghijklmnopqrstuvwxyz', 'qwertyuiopasdfghjklzxcvbnm',
+    'абвгдеёжзийклмнопрстуфхцчшщъыьэюя', 'йцукенгшщзхъфывапролджэячсмитьбю'];
+  const common = /^(?:password|пароль|qwerty|123456|йцукен|admin|letmein)/.test(folded)
+    || /^(.{1,64})\1+$/u.test(folded)
+    || sequences.some(row => {
+      const sample = folded.slice(0, 8);
+      return row.repeat(2).includes(sample) || Array.from(row).reverse().join('').repeat(2).includes(sample);
+    });
+  let score = size < 8 ? 1 : size < 12 ? 2 : size < 16 ? 3 : 4;
+  if (distinct < 5 || common) score = 1;
+  else if (distinct < 8) score = Math.min(score, 2);
+  const rating = $('.strength', area);
+  rating.dataset.score = score;
+  $('span', rating).textContent = ['', 'Слабый', 'Средний', 'Хороший', 'Сильный'][score];
+  $('small', area).textContent = score === 4 ? 'Используйте этот пароль только здесь.'
+    : size < 16 ? 'Лучше 16 символов или больше, без простых повторов.'
+    : 'Избегайте повторов и частых сочетаний.';
+}
+
+function masterSetup() {
+  return `<div class="master-setup">
+    <div class="master-heading">
+      <label for="master">Мастер-пароль</label>
+      <button type="button" class="link" data-act="generateMaster">${icon('dice')} Сгенерировать</button>
+    </div>
+    <div class="input-row">
+      <input id="master" required type="password" placeholder="Введите свой пароль" autocomplete="new-password">
+      ${tool('eye','show','Показать')}
+    </div>
+    ${meter(true)}
+  </div>
+  <div class="confirmation" hidden>${secretInput('confirm','Повторите мастер-пароль')}</div>
+  <label class="sensitive recorded">
+    <input id="recorded" required type="checkbox" disabled>
+    <span>Я сохранил мастер-пароль</span>
+  </label>`;
+}
+
+function setMasterMode(form, generated) {
+  form.dataset.source = generated ? 'generated' : 'manual';
+  const confirm = $('#confirm', form);
+  const recorded = $('#recorded', form);
+  $('.confirmation', form).hidden = generated;
+  confirm.value = '';
+  confirm.required = !generated;
+  if (confirm.type !== 'password') toggleEye($('.confirmation [data-act=eye]', form));
+  $('.recorded', form).hidden = !generated;
+  recorded.required = generated;
+  recorded.checked = false;
+  recorded.disabled = true;
+  $('.error', form).textContent = '';
+  advise($('.advice', form), $('#master', form).value);
+}
+
+async function generateMaster(button) {
+  const form = button.closest('form');
+  const input = $('#master', form);
+  const original = input.value;
+  button.disabled = true;
+  form.dataset.pending = 'true';
+  try {
+    const value = await request('generateMaster');
+    // Never overwrite user input or a different auth view with a late reply.
+    if (!form.isConnected || form.dataset.pending !== 'true' || input.value !== original) return;
+    if (input.type !== 'password') toggleEye($('.master-setup [data-act=eye]', form));
+    input.value = value;
+    setMasterMode(form, true);
+    if (device.os !== 'android') input.select();
+  } catch (error) {
+    if (form.isConnected && form.dataset.pending === 'true') {
+      if (!input.value) setMasterMode(form, false);
+      handleError(error);
+    }
+  } finally {
+    button.disabled = false;
+    delete form.dataset.pending;
+  }
 }
 
 function auth(join = '') {
+  stopPhone();
   const creating = !vault.exists && !join;
   const lan = join === 'joinLan';
+  const android = device.os === 'android';
   const title = creating ? 'Создайте хранилище' : lan ? 'Подключение по Wi-Fi' : join ? 'Подключить WebDAV' : 'Хранилище закрыто';
-  app.innerHTML = `<section class="auth glass">
-    ${device.quick ? tool('hide', 'close', 'Закрыть (Esc)') : ''}
+  app.innerHTML = `<section class="auth">
+    ${device.quick ? tool('hide', 'close', 'Закрыть') : ''}
     ${brand}
     <h1>${title}</h1>
-    <p>${creating ? 'Придумайте уникальную фразу от 12 символов. Без неё вернуть доступ не получится.'
+    <p>${creating ? 'Покажите и запишите пароль или введите свой. Без него восстановить доступ не получится.'
       : lan ? lanHelp : join ? 'Укажите адрес существующего файла и введите его мастер-пароль.'
       : device.quick ? 'Введите мастер-пароль для быстрой вставки.' : 'Введите мастер-пароль для доступа к записям.'}</p>
     <form id="auth" autocomplete="off">
-      ${lan && device.os === 'android' ? `<button class="soft" type="button" data-act="scanQr">${icon('qr')} Сканировать QR-код</button>` : ''}
+      ${lan && android ? `<button class="soft" type="button" data-act="scanQr">${icon('qr')} Сканировать QR-код</button>` : ''}
       ${lan ? lanInputs() : join ? cloudInputs() : ''}
-      ${secretInput('master', 'Мастер-пароль', creating ? 'new-password' : 'off')}
-      ${creating ? secretInput('confirm', 'Повторите мастер-пароль') : ''}
+      ${creating ? masterSetup() : secretInput('master', 'Мастер-пароль', 'off')}
       ${errorArea}
-      <button class="primary" type="submit">${creating ? 'Создать хранилище' : join ? 'Подключить' : 'Открыть'} ${icon('next')}</button>
+      <button class="primary" type="submit">${icon(creating ? 'vault' : join ? 'sync' : 'lock')} ${creating ? 'Создать хранилище' : join ? 'Подключить' : 'Открыть'}</button>
+      ${vault.exists && android && deviceLogin.enabled ? `<button class="soft" type="button" data-act="unlockDevice">${icon('phone')} Отпечаток или код экрана</button>` : ''}
     </form>
-    ${vault.exists ? '' : join ? `<button class="link" data-act="create">Создать новое</button>` :
+    ${vault.exists ? !android && vault.phone ? `<button class="soft join" data-act="beginPhone">${icon('qr')} Войти с телефона</button>` : ''
+      : join ? `<button class="link" data-act="create">${icon('back')} Создать новое</button>` :
       `<button class="soft join" data-act="joinLan">${icon('wifi')} Подключить по Wi-Fi</button>
-       <button class="link subdued" data-act="join">Открыть файл на WebDAV</button>`}
+       <button class="link subdued" data-act="join">${icon('cloud')} Открыть файл на WebDAV</button>`}
     </section>`;
+  const form = $('#auth');
+  const input = $('#master');
+  if (creating) {
+    input.oninput = () => {
+      delete form.dataset.pending;
+      if (form.dataset.source !== 'manual') setMasterMode(form, false);
+      else advise($('.advice', form), input.value);
+    };
+    generateMaster($('[data-act=generateMaster]', form));
+  }
   focusInput(lan ? '#address' : join ? '#url' : '#master');
-  $('#auth').onsubmit = event => {
+  resizeWindow('auth');
+  form.onsubmit = event => {
     event.preventDefault();
-    const master = $('#master').value;
-    if (creating && Array.from(master).length < 12)
-      return handleError('Мастер-пароль должен содержать минимум 12 символов.');
-    if (creating && master !== $('#confirm').value)
-      return handleError('Пароли не совпадают.');
+    const master = input.value;
+    if (creating) {
+      if (form.dataset.pending === 'true') return;
+      if (form.dataset.source === 'generated') {
+        if ($('#recorded').disabled || !$('#recorded').checked)
+          return handleError('Покажите пароль и сохраните его перед созданием хранилища.');
+      } else if (master !== $('#confirm').value) return handleError('Пароли не совпадают.');
+    }
     const args = lan ? { ...lanArgs(), master } : join ? { ...cloudArgs(), master } : { master };
-    submit(event.target, async () => {
+    submit(form, async () => {
       vault = await request(creating ? 'create' : join || 'unlock', args);
       render();
       if (!creating && !join) autoSync();
@@ -313,14 +570,16 @@ function toggleEye(button) {
   const input = $('input', button.closest('.input-row'));
   const hidden = input.type === 'password';
   input.type = hidden ? 'text' : 'password';
+  if (hidden && input.id === 'master' && input.form?.dataset.source === 'generated') {
+    $('#recorded').disabled = false;
+  }
   button.innerHTML = icon(hidden ? 'hide' : 'show');
   button.title = hidden ? 'Скрыть' : 'Показать';
   button.setAttribute('aria-label', button.title);
 }
 
 function searchBox() {
-  return `<div class="search">${icon('search')}<input type="search" id="search" aria-label="Поиск сервиса или аккаунта" placeholder="Сервис или аккаунт" autocomplete="off">
-    ${device.os === 'android' || device.quick ? '' : `<span>${kbd(device.os === 'macos' ? '⌘+K' : 'Ctrl+K')}</span>`}</div>`;
+  return `<div class="search">${icon('search')}<input type="search" id="search" aria-label="Поиск сервиса или аккаунта" placeholder="Сервис или аккаунт" autocomplete="off"></div>`;
 }
 
 const duplicateNames = new WeakMap();
@@ -356,11 +615,6 @@ function matches() {
     return words.every(word => text.includes(word));
   });
 }
-function plural(count) {
-  const mod = count % 10, tens = count % 100;
-  const suffix = tens >= 11 && tens <= 14 ? 'полей' : mod === 1 ? 'поле' : mod > 1 && mod < 5 ? 'поля' : 'полей';
-  return count + ' ' + suffix;
-}
 function fieldIcon(field) {
   if (/email|e-mail|почт/i.test(field.label)) return 'mail';
   if (/код|code|pin/i.test(field.label)) return 'shield';
@@ -369,8 +623,13 @@ function fieldIcon(field) {
 }
 function service(item, index, active) {
   return `<button class="service ${active ? 'active' : ''}" data-act="select" data-i="${index}" aria-current="${!!active}">
-    ${avatar(item.name)}<span class="label"><strong dir="auto">${escapeText(displayName(item))}</strong>
-    ${accountSubtitle(item) || `<small>${plural(item.fields.length)}</small>`}</span>${icon('next')}</button>`;
+    <span class="label"><strong dir="auto">${escapeText(displayName(item))}</strong>
+    ${accountSubtitle(item)}</span></button>`;
+}
+function drawServiceIcons(box, items) {
+  items.forEach((entry, index) => {
+    if (entry.avatar) paintAvatar(box.children[index], entry.avatar);
+  });
 }
 function emptySearch() {
   return `<p class="empty-search">Сервисов с таким названием нет</p>`;
@@ -406,6 +665,7 @@ function updateHome() {
   $('#services').innerHTML = items.length ? items.map((item, index) => service(item, index, item.id === selected)).join('')
     : vault.entries.length ? emptySearch() : `<p class="empty-search">Пока нет записей</p>
       <button class="link" data-act="add">${icon('add')} Добавить сервис</button>`;
+  drawServiceIcons($('#services'), items);
   showDetail(entry);
 }
 
@@ -421,7 +681,6 @@ function showDetail(entry) {
   }
   pane.innerHTML = `
     <header class="detail-title">${tool('back','back','К списку')}
-      ${avatar(entry.name)}
       <div class="label"><h2 dir="auto">${escapeText(displayName(entry))}</h2>${accountSubtitle(entry)}</div>
       <button class="soft" data-act="edit" aria-label="Изменить" title="Изменить">${icon('edit')} <span>Изменить</span></button>
     </header>
@@ -437,9 +696,8 @@ function showDetail(entry) {
         ${tool('reveal', 'show', 'Показать')}
         ${tool('copy', 'copy', 'Скопировать')}
       </div>`).join('')}
-    </div>
-    ${device.os === 'android' ? `<footer>${icon('clock')} Очистим буфер через 30 с, если Android разрешит</footer>` :
-      `<footer>${icon('keyboard')} Быстрая вставка <button class="keys" data-act="settings" title="Настроить сочетание">${device.hotkeyError ? 'Настроить' : kbd(device.hotkey)}</button></footer>`}`;
+    </div>`;
+  paintAvatar($('.detail-title', pane), entry.avatar);
 }
 
 function currentEntry() {
@@ -487,7 +745,7 @@ function addField({label = '', secret = true, value = ''} = {}) {
         aria-label="Значение поля" placeholder="Значение" autocomplete="new-password" maxlength="8192">
       ${tool('generate','dice','Сгенерировать пароль')}
       ${tool('eye', secret ? 'show' : 'hide', secret ? 'Показать' : 'Скрыть')}
-    </div>`;
+    </div>${meter()}`;
   $('.field-name', block).value = label;
   const multi = /[\r\n]/.test(value);
   if (multi) {
@@ -519,6 +777,12 @@ function addField({label = '', secret = true, value = ''} = {}) {
     const hidden = $('.field-value', block).type === 'password';
     if (e.target.checked !== hidden) toggleEye($('[data-act=eye]', block));
   };
+  block.grade = () => {
+    const name = $('.field-name', block).value;
+    advise($('.advice', block), /парол|password|passphrase|^pwd$/i.test(name) ? block.readValue() : '');
+  };
+  block.oninput = block.grade;
+  block.grade();
   $('#edit-fields').append(block);
   return block;
 }
@@ -547,6 +811,7 @@ async function generate(button) {
   button.innerHTML = icon('dice');
   button.title = 'Сгенерировать пароль';
   input.value = value;
+  row.parentElement.grade();
 }
 
 function editor(item = null) {
@@ -560,6 +825,14 @@ function editor(item = null) {
           <input id="account" maxlength="128" placeholder="Личный, Работа (необязательно)" autocomplete="off">
         </label>
       </div>
+      <div>
+        <div class="avatar-editor">
+          <input type="file" id="avatar-file" accept="image/png,image/jpeg,image/webp" hidden>
+          <button type="button" class="link" data-act="chooseAvatar"></button>
+          ${tool('removeAvatar','trash','Убрать иконку')}
+        </div>
+        <div class="avatar-error" role="alert"></div>
+      </div>
       <div id="edit-fields"></div>
       <button type="button" class="link" data-act="field">${icon('add')} Добавить поле</button>
       ${errorArea}
@@ -570,6 +843,7 @@ function editor(item = null) {
     </form>`, 'editor');
   $('#name').value = item?.name || '';
   $('#account').value = item?.account || '';
+  const readAvatar = avatarEditor($('#edit'), item?.avatar);
   const defaults = [{ label: 'Email', secret: false }, { label: 'Пароль', secret: true }];
   (item?.fields || defaults).forEach(addField);
   focusInput('#name');
@@ -577,6 +851,8 @@ function editor(item = null) {
     event.preventDefault();
     const name = $('#name').value.trim();
     const account = $('#account').value.trim();
+    const avatar = readAvatar();
+    if (avatar === null) return;
     const fields = $$('.edit-field').map(block => ({
       label: $('.field-name', block).value.trim(),
       value: block.readValue(),
@@ -586,7 +862,7 @@ function editor(item = null) {
     if (fields.some(f => !f.value)) return handleError('Заполните или удалите пустые поля.');
     submit(event.target, async () => {
       const known = new Set(vault.entries.map(e => e.id));
-      vault = await request('save', { entry: item?.id ?? null, revision: item?.revision, name, account, fields });
+      vault = await request('save', { entry: item?.id ?? null, revision: item?.revision, name, account, avatar, fields });
       selected = item?.id ?? vault.entries.find(e => !known.has(e.id))?.id;
       hideModal();
       $('#search').value = '';
@@ -675,6 +951,7 @@ function settings() {
   const android = device.os === 'android';
   modal('Настройки', `
     ${connectionPanel()}
+    ${android ? deviceSettings() : ''}
     <div class="setting">
       <button class="soft" data-act="import">${icon('download')} Импорт паролей из CSV</button>
     </div>
@@ -682,7 +959,7 @@ function settings() {
       <h3>${icon('keyboard')} Быстрая вставка</h3>
       <p>Поставьте курсор в нужное поле, нажмите сочетание и выберите сервис.</p>
       ${device.hotkeyError ? '<p class="warning">Сочетание занято. Выберите другое.</p>' : ''}
-      <button class="soft keys" data-act="shortcut">${kbd(device.hotkey)} ${icon('edit')}</button>
+      <button class="soft keys" data-act="shortcut">${icon('edit')} ${kbd(device.hotkey)}</button>
     </div>`}
     <div class="setting">
       <h3>${icon('shield')} Защита</h3>
@@ -713,6 +990,8 @@ function connectionPanel() {
           '<p>Подключитесь к домашней сети и нажмите кнопку синхронизации в главном окне.</p>'}
         ${link.devices?.length ? `<h4>Подключённые устройства</h4>
           ${link.devices.map(id => `<div class="device"><span>ID ${escapeText(id.slice(0,8))}</span>
+            ${device.os === 'android' ? '' : `<button class="link" data-act="${vault.phoneId === id ? 'disablePhone' : 'enablePhone'}" data-device="${escapeText(id)}">
+              ${icon('phone')} ${vault.phoneId === id ? 'Отключить вход' : 'Вход с телефона'}</button>`}
             <button type="button" data-act="revoke" data-device="${escapeText(id)}" class="danger">Отозвать</button></div>`).join('')}` : ''}` :
         `<p>${escapeText(link.url)}</p>
         ${client ? '<p>Оставьте оба хранилища открытыми в одной сети. При смене IP-адреса отключите синхронизацию и подключитесь заново.</p>' : ''}
@@ -722,6 +1001,145 @@ function connectionPanel() {
       <button class="link subdued" data-act="disconnect">${host ? 'Остановить раздачу' : 'Отключить на устройстве'}</button>`}
     </div>`;
 }
+function deviceSettings() {
+  const { available, enabled } = deviceLogin;
+  const linked = vault.sync?.mode === 'lan';
+  return `<div class="setting">
+    <h3>${icon('phone')} Отпечаток или код экрана</h3>
+    ${available || enabled ? `
+      <p>${enabled ? 'Вход на этом телефоне включён.' :
+        'Вход на этом телефоне можно разрешить без ввода мастер-пароля. Любой, кто пройдёт проверку Android, получит доступ к записям.'}</p>
+      <button class="soft" data-act="${enabled ? 'disableDevice' : 'enableDevice'}">
+        ${icon('shield')} ${enabled ? 'Отключить быстрый вход' : 'Включить быстрый вход'}
+      </button>
+      ${linked && enabled ? `<p class="approve-note">Сканируйте код входа только со своего компьютера. Сначала разрешите вход для этого телефона в настройках компьютера.</p>
+        <button class="soft" data-act="approveDesktop">${icon('qr')} Подтвердить вход на компьютере</button>` : ''}` :
+      '<p>Для быстрого входа нужна блокировка экрана на Android 11 или новее.</p>'}
+  </div>`;
+}
+
+async function deviceAction(button) {
+  const action = button.dataset.act;
+  if (action === 'unlockDevice') {
+    return submit($('#auth'), async () => {
+      vault = await request(action);
+      render();
+      autoSync();
+    });
+  }
+  const controls = $$('button:enabled', dialog);
+  dialog.setAttribute('aria-busy', 'true');
+  controls.forEach(node => { node.disabled = true; });
+  try {
+    await request(action);
+    if (action === 'approveDesktop') {
+      hideModal();
+      alertUser('Вход на компьютере подтверждён');
+    } else {
+      deviceLogin = await request('deviceStatus');
+      if (button.isConnected) settings();
+    }
+  } finally {
+    dialog.removeAttribute('aria-busy');
+    controls.forEach(node => { node.disabled = false; });
+  }
+}
+
+function phonePermission(id, enable) {
+  modal(enable ? 'Разрешить вход с телефона?' : 'Отключить вход с телефона?', `
+    <p>${enable ? `Сверьте ID телефона <strong>${escapeText(id.slice(0,8))}</strong> в его настройках Velin.
+      После включения тот, кто сможет разблокировать Velin на этом телефоне и пройти проверку Android, сможет открыть хранилище на компьютере по QR-коду.
+      ${vault.phoneId ? 'Прежний телефон потеряет это разрешение.' : ''}` :
+      'Мастер-пароль и синхронизация по Wi-Fi продолжат работать.'}</p>
+    <form>${errorArea}<div class="actions">
+      <button type="button" class="soft" data-act="settings">Отмена</button>
+      <button class="primary" type="submit">${enable ? 'Разрешить' : 'Отключить'}</button>
+    </div></form>`);
+  $('form', dialog).onsubmit = event => {
+    event.preventDefault();
+    submit(event.target, async () => {
+      vault = await request(enable ? 'enablePhone' : 'disablePhone', enable ? { device: id } : {});
+      settings();
+    });
+  };
+}
+
+function stopPhone() {
+  if (!phoneView) return;
+  clearTimeout(phoneTimer);
+  phoneView = null;
+  request('cancelPhone').catch(() => {});
+}
+
+async function beginPhone(address) {
+  stopPhone();
+  app.innerHTML = `<section class="auth phone">
+    ${device.quick ? tool('hide', 'close', 'Закрыть') : ''}
+    ${brand}<h1>Вход с телефона</h1>
+    <p>Откройте настройки Velin на привязанном телефоне в той же сети. Выберите «Подтвердить вход на компьютере» и отсканируйте код.</p>
+    <div id="phone-code">Получаем код…</div>
+    ${errorArea}
+    <button class="soft join" data-act="cancelPhone">${icon('back')} Ввести мастер-пароль</button>
+  </section>`;
+  const target = phoneView = $('#phone-code');
+  resizeWindow('auth');
+  function fail(error) {
+    if (target !== phoneView || error === cancelled) return;
+    stopPhone();
+    target.innerHTML = `<button class="link" data-act="beginPhone">${icon('sync')} Получить новый код</button>`;
+    handleError(error);
+  }
+  try {
+    const challenge = await request('beginPhone', {address});
+    if (target !== phoneView) return;
+    target.innerHTML = `<canvas aria-label="QR-код для входа"></canvas>
+      ${challenge.addresses?.length > 1 ? `<label class="addresses">IP-адрес
+        <select>${challenge.addresses.map(ip => `<option>${escapeText(ip)}</option>`).join('')}</select>
+      </label>` : ''}
+      <small></small>`;
+    const selector = $('select', target);
+    if (selector) {
+      selector.value = challenge.address;
+      selector.onchange = () => beginPhone(selector.value);
+    }
+    drawQr($('canvas', target), challenge.qr);
+    const until = Date.now() + challenge.remaining * 1000;
+    const poll = async () => {
+      if (target !== phoneView) return;
+      try {
+        const remaining = Math.ceil((until - Date.now()) / 1000);
+        $('small',target).textContent = 'Код действует ещё ' + Math.max(0, remaining) + ' с';
+        const next = await request('pollPhone');
+        if (target !== phoneView) {
+          // A confirmation can arrive while the user is cancelling the challenge.
+          if (next?.unlocked) await request('lock');
+          return;
+        }
+        if (next?.unlocked) {
+          phoneView = null;
+          vault = next;
+          render();
+          autoSync();
+        } else if (remaining <= 0) fail('Срок действия кода истёк.');
+        else phoneTimer = setTimeout(poll, 500);
+      } catch (error) { fail(error); }
+    };
+    poll();
+  } catch (error) { fail(error); }
+}
+
+function drawQr(canvas, matrix) {
+  const pixels = 8;
+  canvas.width = canvas.height = pixels * matrix.length;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#000';
+  matrix.forEach((row, y) => Array.from(row).forEach((cell, x) => {
+    if (cell === '1') ctx.fillRect(x * pixels, y * pixels, pixels, pixels);
+  }));
+}
+
 let pairTicker;
 async function showPairCode() {
   const address = $('#lan-address')?.value;
@@ -736,16 +1154,7 @@ async function showPairCode() {
     <strong>${escapeText(pair.code)}</strong>
     <p id="expires"></p>
     <button class="soft" data-act="settings">Закрыть код</button>`;
-  const canvas = $('canvas', area);
-  const pixels = 8;
-  canvas.width = canvas.height = pixels * pair.qr.length;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = '#000';
-  pair.qr.forEach((row, y) => Array.from(row).forEach((cell, x) => {
-    if (cell === '1') ctx.fillRect(x * pixels, y * pixels, pixels, pixels);
-  }));
+  drawQr($('canvas', area), pair.qr);
   const until = Date.now() + pair.expiresIn * 1000;
   const tick = () => {
     const seconds = Math.max(0, Math.ceil((until - Date.now()) / 1000));
@@ -1013,16 +1422,16 @@ let inserting = false;
 function picker(entry = null) {
   quickEntry = entry;
   cursor = 0;
-  app.innerHTML = `<section class="glass picker">
+  app.innerHTML = `<section class="picker">
     <header>
-      ${entry ? tool('quick-back', 'back', 'К сервисам') + avatar(entry.name)
+      ${entry ? tool('quick-back', 'back', 'К сервисам')
         + `<div class="label"><h1 dir="auto">${escapeText(displayName(entry))}</h1>${accountSubtitle(entry)}</div>` : logo + '<h1>Быстрая вставка</h1>'}
-      ${tool('hide', 'close', 'Закрыть (Esc)')}
+      ${tool('hide', 'close', 'Закрыть')}
     </header>
-    ${entry ? '<p>Выберите поле для ввода в предыдущее окно. Проверьте, кому передаёте данные.</p>' : searchBox()}
+    ${entry ? '<p>Проверьте, кому передаёте данные.</p>' : searchBox()}
     <div id="options" class="scroll"></div>
-    <footer><span>${kbd('↑+↓')} Выбор</span><span>${kbd('Enter')} ${entry ? 'Вставить' : 'Открыть'}</span><span>${kbd('Esc')} Закрыть</span></footer>
   </section>`;
+  if (entry) paintAvatar($('.picker header'), entry.avatar);
   if (!entry) {
     $('#search').value = quickSearch;
     $('#search').oninput = () => {
@@ -1043,8 +1452,10 @@ function options() {
         <strong dir="auto">${escapeText(field.label)}</strong>${icon('next')}
       </button>`).join('');
   } else {
-    box.innerHTML = matches().map((item, index) => service(item, index, index === cursor)).join('')
+    const items = matches();
+    box.innerHTML = items.map((item, index) => service(item, index, index === cursor)).join('')
       || (vault.entries.length ? emptySearch() : '<p class="empty-search">Добавьте сервис в главном окне Velin</p>');
+    drawServiceIcons(box, items);
   }
 }
 
@@ -1056,6 +1467,15 @@ async function act(button) {
     case 'joinLan': return auth('joinLan');
     case 'scanQr': return scanQr(button);
     case 'create': return auth();
+    case 'generateMaster': return generateMaster(button);
+    case 'enableDevice':
+    case 'disableDevice':
+    case 'unlockDevice':
+    case 'approveDesktop': return deviceAction(button);
+    case 'enablePhone':
+    case 'disablePhone': return phonePermission(button.dataset.device, button.dataset.act === 'enablePhone');
+    case 'beginPhone': return beginPhone();
+    case 'cancelPhone': return auth();
     case 'eye': return toggleEye(button);
     case 'hide':
     case 'lock': {
@@ -1136,7 +1556,7 @@ document.addEventListener('paste', event => {
 });
 dialog.addEventListener('cancel', event => {
   event.preventDefault();
-  if (!dialog.querySelector('[aria-busy=true]')) hideModal();
+  if (!dialog.matches('[aria-busy=true]') && !dialog.querySelector('[aria-busy=true]')) hideModal();
 });
 document.addEventListener('keydown', event => {
   if (!device || dialog.open || event.isComposing || event.defaultPrevented) return;
@@ -1144,6 +1564,10 @@ document.addEventListener('keydown', event => {
     event.preventDefault();
     $('[data-act=hide]')?.click();
     return;
+  }
+  if (event.key === 'Escape' && $('#phone-code')) {
+    event.preventDefault();
+    return auth();
   }
   if (!vault.unlocked) return;
   if ((event.ctrlKey || event.metaKey) && event.code === 'KeyK') {

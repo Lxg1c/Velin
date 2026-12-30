@@ -5,6 +5,7 @@ use crate::{crypto::MAX_FILE, Result};
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
+use zeroize::Zeroizing;
 
 const PATTERN: &str = "Noise_NNpsk0_25519_ChaChaPoly_SHA256";
 const CHUNK: usize = 60 * 1024;
@@ -97,7 +98,7 @@ impl Wire {
         Ok(())
     }
 
-    pub fn receive(&mut self) -> Result<Vec<u8>> {
+    pub fn receive(&mut self) -> Result<Zeroizing<Vec<u8>>> {
         let deadline = Instant::now() + TIMEOUT;
         let mut frame = vec![0; CHUNK + 16];
         let mut length = [0; 4];
@@ -109,7 +110,7 @@ impl Wire {
         if n > MAX_FILE {
             return Err(crate::crypto::TOO_BIG.into());
         }
-        let mut out = vec![0; n];
+        let mut out = Zeroizing::new(vec![0; n]);
         for part in out.chunks_mut(CHUNK) {
             let buf = &mut frame[..part.len() + 16];
             get(&mut self.socket, buf, deadline)?;

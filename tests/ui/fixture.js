@@ -14,13 +14,40 @@
   let next = 7;
   if(location.hash === '#notes') values['6']={name:'Steam',fields:[['Заметки','hello\r\nworld',true]]};
   const platform = {os: location.hash.includes('android') ? 'android' : 'windows', hotkey:'Ctrl+Shift+Space', quick: location.hash === '#quick'};
+  window.switchMode = quick => {
+    platform.quick = quick;
+    window.receive({event:quick ? 'quick' : 'normal'});
+  };
+  // Test values only. Keep counters but never retain a submitted passphrase.
+  const generated = n => 'M8?vT@7kB2!sZ6+qN4#a' + n.toString(36).padStart(4,'0');
+  const authMock = window.authMock = {generations:0, creates:0, resizes:[]};
+  let enabled = false;
+  let phoneId = null;
+  let polls = 0;
+  if(location.hash==='#android-client') sync={mode:'lan',url:'192.168.1.23',device:'abc1234522'};
   function state() {
-    return {exists, unlocked:auth, sync:auth ? sync : null, entries: auth ? Object.entries(values).map(([id,e])=>({id,name:e.name,fields:e.fields.map(([label,_,secret])=>({label,secret}))})) : []};
+    return {exists, unlocked:auth, phone:!!phoneId,phoneId:auth?phoneId:null,sync:auth ? sync : null, entries: auth ? Object.entries(values).map(([id,e])=>({id,name:e.name,account:e.account,avatar:e.avatar,fields:e.fields.map(([label,_,secret])=>({label,secret}))})) : []};
   }
   window.ipc = {postMessage(raw) {
-    const {id,cmd,entry,index,fields,name,hotkey,login,url,indices} = JSON.parse(raw);
+    const {id,cmd,entry,index,fields,name,account,avatar,hotkey,login,url,indices,master,mode,height} = JSON.parse(raw);
     function run() {
       switch (cmd) {
+        case 'generateMaster': return generated(++authMock.generations);
+        case 'resize': authMock.resizes.push({mode,height});return null;
+        case 'deviceStatus': return {available:true,enabled};
+        case 'enableDevice': enabled=true;return null;
+        case 'disableDevice': enabled=false;return null;
+        case 'approveDesktop': authMock.approved=enabled && auth;return null;
+        case 'unlockDevice':auth=enabled;return state();
+        case 'enablePhone':phoneId=JSON.parse(raw).device;return state();
+        case 'disablePhone':phoneId=null;return state();
+        case 'beginPhone':
+          polls=0;
+          return {address:'192.168.1.23',addresses:['192.168.1.23'],qr:['101','010','101'],remaining:30};
+        case 'pollPhone':
+          if(!window.allowPhone || ++polls<2)return null;
+          auth=true;return state();
+        case 'cancelPhone':authMock.cancelled=true;return null;
         case 'hotkey': platform.hotkey=hotkey; return platform;
         case 'platform':return platform;
         case 'joinLan': sync={mode:'lan',device:'abcd12345678',url:'192.168.1.23'};exists=auth=true;return state();
@@ -31,13 +58,24 @@
         case 'scanQr':return window.scan ?? 'velin:1:192.168.1.23:ABCDEFGHIJKLMNOPQRSTUVWXYZ';
         case 'previewCsv':return {rows:[{index:0,name:'Google',login:'admin',url:'https://google.com',duplicate:true},{index:1,name:'Gog',login:'admin',url:'https://gog.com',duplicate:false},{index:2,name:'<img onerror=alert()>',login:'user',url:'https://example.com',duplicate:false}],skipped:2};
         case 'importCsv':window.indices=indices;return state();
-        case 'join': sync={url,login};
-        case 'create': for(const k of Object.keys(values)) delete values[k];
+        case 'create':
+          authMock.creates++;
+          authMock.usedGenerated = master === generated(authMock.generations);
+          authMock.masterLength = Array.from(master).length;
+          for(const k of Object.keys(values)) delete values[k];
+          exists=auth=true;return state();
+        case 'join':
+          sync={url,login};
+          for(const k of Object.keys(values)) delete values[k];
+          exists=auth=true;return state();
         case 'unlock':exists=auth=true;return state();
-        case 'edit':return {id:entry,name:values[entry].name,fields:values[entry].fields.map(([label,value,secret])=>({label,value,secret}))};
+        case 'edit':return {id:entry,name:values[entry].name,account:values[entry].account,avatar:values[entry].avatar,fields:values[entry].fields.map(([label,value,secret])=>({label,value,secret}))};
         case 'reveal':return values[entry].fields[index][1];
         case 'generate':return 'test-xyz.123-example';
-        case 'save':values[entry ?? String(next++)]={name,fields:fields.map(({label,value,secret})=>[label,value,secret])};return state();
+        case 'save':
+          window.lastAvatarLength=avatar?.length || 0;
+          values[entry ?? String(next++)]={name,account,avatar,fields:fields.map(({label,value,secret})=>[label,value,secret])};
+          return state();
         case 'delete':delete values[entry];return state();
         case 'lock':auth=false;return state();
         case 'connect':sync={url,login};return state();

@@ -15,6 +15,27 @@ use windows_sys::{
 };
 use zeroize::Zeroizing;
 
+pub fn work_area(monitor: &tao::monitor::MonitorHandle) -> Option<crate::layout::WorkArea> {
+    use tao::platform::windows::MonitorHandleExtWindows;
+    use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITORINFO};
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    if unsafe { GetMonitorInfoW(monitor.hmonitor() as _, &mut info) } == 0 {
+        return None;
+    }
+    let area = info.rcWork;
+    Some(crate::layout::WorkArea {
+        origin: (area.left, area.top).into(),
+        size: (
+            (area.right - area.left) as u32,
+            (area.bottom - area.top) as u32,
+        )
+            .into(),
+    })
+}
+
 unsafe extern "system" fn on_message(
     hwnd: HWND,
     msg: u32,

@@ -113,7 +113,7 @@ pub fn response(id: u64, result: Result<Value, String>) -> Zeroizing<String> {
 }
 
 pub enum Reply {
-    Script(Zeroizing<String>),
+    Script(Zeroizing<String>, Option<bool>),
     Field {
         id: u64,
         insert: bool,
@@ -125,7 +125,7 @@ fn process(engine: &mut Engine, id: u64, req: &Value) -> Reply {
     let cmd = req["cmd"].as_str().unwrap_or("");
     let result = if matches!(cmd, "copy" | "insert") {
         let Some(index) = req["index"].as_u64().and_then(|i| usize::try_from(i).ok()) else {
-            return Reply::Script(response(id, Err("Поле не найдено.".into())));
+            return Reply::Script(response(id, Err("Поле не найдено.".into())), None);
         };
         match engine.checked_field(
             req["entry"].as_str().unwrap_or(""),
@@ -144,7 +144,11 @@ fn process(engine: &mut Engine, id: u64, req: &Value) -> Reply {
     } else {
         engine.request(req)
     };
-    Reply::Script(response(id, result))
+    let unlocked = result
+        .as_ref()
+        .ok()
+        .and_then(|state| state["unlocked"].as_bool());
+    Reply::Script(response(id, result), unlocked)
 }
 
 enum Job {
@@ -231,6 +235,7 @@ mod tests {
     #[test]
     #[ignore = "Needs Windows desktop session with WebView2"]
     fn bundled_webview_starts_and_roundtrips_ipc() {
+        use crate::layout::{Layout, Mode, START};
         use std::time::Instant;
         use tao::{
             event::Event,
@@ -243,8 +248,29 @@ mod tests {
             .build();
         let window = WindowBuilder::new()
             .with_visible(false)
+            .with_inner_size(START)
             .build(&events)
             .unwrap();
+        let mut layout = Layout::new(&window);
+        let width = || {
+            window
+                .inner_size()
+                .to_logical::<u32>(window.scale_factor())
+                .width
+        };
+        // Verify all mode changes with a real hidden platform window. Allow
+        // fractional DPI rounding and desktops smaller than the normal view.
+        if window.current_monitor().is_some_and(|screen| {
+            screen.size().to_logical::<u32>(screen.scale_factor()).width >= 1024
+        }) {
+            assert!(width().abs_diff(438) <= 1);
+            layout.apply(&window, Mode::Main);
+            assert!(width().abs_diff(920) <= 1);
+            layout.apply(&window, Mode::Quick);
+            assert!(width().abs_diff(460) <= 1);
+            layout.locked(&window);
+            assert!(width().abs_diff(438) <= 1);
+        }
         let temp = std::env::temp_dir().join(format!("velin-ipc-test-{}", std::process::id()));
         let view = webview(&window, temp, events.create_proxy()).unwrap();
         let deadline = Instant::now() + Duration::from_secs(15);
@@ -256,6 +282,10 @@ mod tests {
                 let value = match req["cmd"].as_str().unwrap() {
                     "platform" => json!({"hotkey":"Ctrl+Shift+Space","os":"windows","quick":false,"hotkeyError":false}),
                     "state" => json!({"unlocked":false,"exists":true,"entries":[],"sync":null}),
+                    "resize" => {
+                        layout.apply(&window, Mode::from_request(&req).unwrap());
+                        Value::Null
+                    }
                     "ready" => { ready = true; *flow = ControlFlow::Exit; return; }
                     _ => return,
                 };

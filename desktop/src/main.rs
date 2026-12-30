@@ -1,6 +1,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod bridge;
+mod layout;
 #[cfg(windows)]
 #[path = "windows.rs"]
 mod platform;
@@ -11,6 +12,7 @@ mod shortcut;
 
 use bridge::{Reply, Request, Worker, notify, response, send};
 use global_hotkey::{GlobalHotKeyEvent, HotKeyState};
+use layout::{Layout, Mode};
 use serde_json::Value;
 use shortcut::Shortcut;
 use std::{
@@ -23,7 +25,6 @@ use std::{
     time::{Duration, Instant},
 };
 use tao::{
-    dpi::{LogicalSize, PhysicalPosition},
     event::{Event, WindowEvent},
     event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy},
     window::{Window, WindowBuilder},
@@ -37,8 +38,6 @@ use zeroize::Zeroizing;
 
 static SESSION_ENDED: AtomicBool = AtomicBool::new(false);
 const TARGET_CHANGED: &str = "Фокус изменился. Вернитесь в нужное поле и снова нажмите сочетание.";
-const NORMAL: LogicalSize<u32> = LogicalSize::new(980, 690);
-const COMPACT: LogicalSize<u32> = LogicalSize::new(480, 510);
 const CLIPBOARD_LIFETIME: Duration = Duration::from_secs(30);
 type Failure = Box<dyn std::error::Error>;
 
@@ -69,21 +68,11 @@ fn tray(proxy: EventLoopProxy<Message>, icon: tray_icon::Icon) -> Result<TrayIco
         .build()?)
 }
 
-fn center(window: &Window) {
-    if let Some(monitor) = window.current_monitor() {
-        let origin = monitor.position();
-        let screen = monitor.size();
-        let size = window.outer_size();
-        window.set_outer_position(PhysicalPosition::new(
-            origin.x + (screen.width.saturating_sub(size.width) / 2) as i32,
-            origin.y + (screen.height.saturating_sub(size.height) / 2) as i32,
-        ));
-    }
-}
-
 struct App {
     view: WebView,
     window: Window,
+    layout: Layout,
+    unlocked: bool,
     shortcut: Shortcut,
     worker: Worker,
     target: Option<platform::Target>,
@@ -99,11 +88,11 @@ impl App {
         let target = quick.then(platform::Target::capture).flatten();
         let compact = target.is_some();
         self.window.set_minimized(false);
-        if compact != self.target.is_some() {
-            self.window.set_maximized(false);
-            self.window
-                .set_inner_size(if compact { COMPACT } else { NORMAL });
-            center(&self.window);
+        if self.unlocked {
+            self.layout
+                .apply(&self.window, if compact { Mode::Quick } else { Mode::Main });
+        } else {
+            self.layout.locked(&self.window);
         }
         self.target = target;
         self.window.set_visible(true);
@@ -114,13 +103,10 @@ impl App {
 
     fn hide(&mut self) {
         self.window.set_visible(false);
+        self.unlocked = false;
+        self.target = None;
         self.worker.lock();
         notify(&self.view, "locked");
-        // Drop the insertion target and restore the regular size while hidden.
-        if self.target.take().is_some() {
-            self.window.set_inner_size(NORMAL);
-            center(&self.window);
-        }
     }
 
     fn answer(&self, id: u64, result: Result<Value, String>) {
@@ -137,6 +123,21 @@ impl App {
         };
         let command = request.0["cmd"].as_str().unwrap_or_default();
         let compact = self.target.is_some();
+        if command == "resize" {
+            let result = Mode::from_request(&request.0).map(|mode| {
+                // Ignore stale resize callbacks racing a lock or a picker transition.
+                let expected = match mode {
+                    Mode::Auth(_) => !self.unlocked,
+                    Mode::Main => self.unlocked && !compact,
+                    Mode::Quick => self.unlocked && compact,
+                };
+                if expected && self.window.is_visible() && !self.window.is_minimized() {
+                    self.layout.apply(&self.window, mode);
+                }
+                Value::Null
+            });
+            return self.answer(id, result);
+        }
         if (!self.window.is_visible() || self.window.is_minimized())
             && !matches!(command, "platform" | "state" | "lock")
         {
@@ -159,6 +160,7 @@ impl App {
             }
             _ => {
                 if command == "lock" {
+                    self.unlocked = false;
                     self.worker.lock();
                 }
                 if !self.worker.submit(id, request) {
@@ -206,7 +208,15 @@ impl App {
 
     fn receive(&mut self, reply: Reply) {
         match reply {
-            Reply::Script(js) => send(&self.view, &js),
+            Reply::Script(js, unlocked) => {
+                if let Some(unlocked) = unlocked {
+                    self.unlocked = unlocked;
+                    if !unlocked && self.window.is_visible() {
+                        self.layout.locked(&self.window);
+                    }
+                }
+                send(&self.view, &js);
+            }
             Reply::Field {
                 id,
                 insert: true,
@@ -271,11 +281,12 @@ fn run() -> Result<(), Failure> {
     let events = EventLoopBuilder::<Message>::with_user_event().build();
     let window = WindowBuilder::new()
         .with_title("Velin")
-        .with_inner_size(NORMAL)
-        .with_min_inner_size(LogicalSize::new(370, 440))
+        .with_inner_size(layout::START)
+        .with_min_inner_size(layout::MINIMUM)
+        .with_visible(false)
         .with_window_icon(Some(icon))
         .build(&events)?;
-    center(&window);
+    let layout = Layout::new(&window);
     platform::watch_session(&window);
     let view = bridge::webview(&window, dir.join("WebView"), events.create_proxy())?;
     let proxy = events.create_proxy();
@@ -287,6 +298,8 @@ fn run() -> Result<(), Failure> {
     let mut app = App {
         view,
         window,
+        layout,
+        unlocked: false,
         shortcut: Shortcut::new(dir.join("hotkey.txt")),
         worker: Worker::spawn(dir, events.create_proxy()),
         target: None,
@@ -294,6 +307,9 @@ fn run() -> Result<(), Failure> {
         _tray: tray(events.create_proxy(), tray_icon)?,
         _instance: instance,
     };
+    app.window.set_visible(true);
+    app.window.set_focus();
+    let _ = app.view.focus();
     let mut minimized = false;
     let mut tick = Instant::now();
     events.run(move |event, _, flow| {
@@ -307,8 +323,12 @@ fn run() -> Result<(), Failure> {
         }
         let now_minimized = app.window.is_minimized();
         if now_minimized && !minimized {
+            app.unlocked = false;
+            app.target = None;
             app.worker.lock();
             notify(&app.view, "locked");
+        } else if !now_minimized && minimized && !app.unlocked {
+            app.layout.locked(&app.window);
         }
         minimized = now_minimized;
         *flow = ControlFlow::WaitUntil(tick);
@@ -319,7 +339,11 @@ fn run() -> Result<(), Failure> {
             {
                 app.receive(reply)
             }
-            Event::UserEvent(Message::Expired) => notify(&app.view, "locked"),
+            Event::UserEvent(Message::Expired) => {
+                app.unlocked = false;
+                app.layout.locked(&app.window);
+                notify(&app.view, "locked");
+            }
             Event::UserEvent(Message::Shortcut(id)) if app.shortcut.matches(id) => {
                 if app.target.is_some() && platform::active(&app.window) {
                     app.hide();

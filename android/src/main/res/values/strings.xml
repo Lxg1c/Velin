@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="qr_hint">Наведите камеру на QR-код Velin</string>
+    <string name="qr_unlock_hint">Отсканируйте QR-код разблокировки на своём компьютере</string>
     <string name="qr_cancel">Отмена</string>
 </resources>

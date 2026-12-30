@@ -22,7 +22,7 @@ fn roundtrip_and_lifecycle() {
     let mut engine = Engine::new(dir.path().into());
     let mut other = Engine::new(dir.path().into());
     assert!(engine
-        .request(&json!({"cmd":"create","master":"1234"}))
+        .request(&json!({"cmd":"create","master":"   "}))
         .is_err());
     assert!(!engine.path().exists());
     let start = engine
@@ -217,6 +217,134 @@ fn password_length_and_uniqueness() {
 }
 
 #[test]
+fn custom_icon_is_optional_validated_and_scoped_to_one_entry() {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    let dir = tempdir().unwrap();
+    let mut engine = crate::Engine::new(dir.path().into());
+    engine
+        .request(&json!({"cmd":"create","master":MASTER}))
+        .unwrap();
+    let mut request = json!({"cmd":"save","entry":null,"name":"Steam","fields":fields(SECRET)});
+    let original = engine.request(&request).unwrap();
+    assert_eq!(original["entries"][0]["avatar"], "");
+    let old_data = serde_json::to_string(&engine.session.as_ref().unwrap().local).unwrap();
+    assert!(!old_data.contains("avatar"));
+    let old: Local = serde_json::from_str(&old_data).unwrap();
+    let old_bytes = storage::read(&engine.path()).unwrap();
+    for bad in [
+        json!("https://example.com/favicon.ico"),
+        json!(42),
+        json!("<svg>"),
+        json!("A".repeat(12287)),
+        json!("!".repeat(12288)),
+        json!("A".repeat(12289)),
+    ] {
+        request["avatar"] = bad;
+        assert!(engine.request(&request).is_err());
+        assert!(storage::read(&engine.path()).unwrap() == old_bytes);
+    }
+    let icon = STANDARD.encode([123u8; 48 * 48 * 4]);
+    request["avatar"] = json!(icon);
+    request["account"] = json!("Second");
+    let state = engine.request(&request).unwrap();
+    let entry = state["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["account"] == "Second")
+        .unwrap();
+    assert!(entry["avatar"] == icon);
+    let merged = old
+        .vault
+        .merge(&engine.session.as_ref().unwrap().local.vault)
+        .unwrap();
+    assert_eq!(
+        merged.list().iter().filter(|e| e["avatar"] == icon).count(),
+        1
+    );
+    assert!(!storage::read(&engine.path())
+        .unwrap()
+        .windows(64)
+        .any(|s| s == &icon.as_bytes()[..64]));
+    engine.lock();
+    engine
+        .request(&json!({"cmd":"unlock","master":MASTER}))
+        .unwrap();
+    let edit = json!({"cmd":"edit","entry":entry["id"]});
+    assert!(engine.request(&edit).unwrap()["avatar"] == icon);
+    request["entry"] = entry["id"].clone();
+    request["revision"] = entry["revision"].clone();
+    request.as_object_mut().unwrap().remove("avatar");
+    engine.request(&request).unwrap();
+    let latest = engine.request(&edit).unwrap();
+    assert!(latest["avatar"] == icon);
+    request["revision"] = latest["revision"].clone();
+    request["avatar"] = Value::Null;
+    engine.request(&request).unwrap();
+    assert_eq!(engine.request(&edit).unwrap()["avatar"], "");
+}
+
+#[test]
+fn generated_master_is_ephemeral_and_strength_is_advisory() {
+    let dir = tempdir().unwrap();
+    let mut engine = Engine::new(dir.path().into());
+    let generate = json!({"cmd":"generateMaster"});
+    let first = engine.request(&generate).unwrap();
+    assert_eq!(first.as_str().unwrap().len(), 24);
+    assert_ne!(first, engine.request(&generate).unwrap());
+    assert!(!engine.path().exists());
+    assert!(engine
+        .request(&json!({"cmd":"create","master":""}))
+        .is_err());
+    engine
+        .request(&json!({"cmd":"create","master":"Я"}))
+        .unwrap();
+    assert!(engine.request(&generate).is_err());
+    engine.lock();
+    assert!(engine.request(&generate).is_err());
+    assert!(engine
+        .request(&json!({"cmd":"unlock","master":first}))
+        .is_err());
+    engine
+        .request(&json!({"cmd":"unlock","master":"Я"}))
+        .unwrap();
+}
+
+#[test]
+fn device_key_is_scoped_to_native_code_and_one_vault() {
+    let dir = tempdir().unwrap();
+    let mut engine = Engine::new(dir.path().into());
+    assert!(engine.device_material().is_err());
+    engine
+        .request(&json!({"cmd":"create","master":MASTER}))
+        .unwrap();
+    let material = engine.device_material().unwrap();
+    for cmd in ["deviceMaterial", "approveDesktop", "unlockDevice"] {
+        assert!(engine.request(&json!({"cmd":cmd})).is_err());
+    }
+    assert!(engine.unlock_device(material.as_ref()).is_err());
+    assert!(engine
+        .request(&json!({"cmd":"enablePhone","device":"unknown"}))
+        .is_err());
+    engine.lock();
+    assert!(engine.device_material().is_err());
+    assert!(engine.unlock_device(&[1; 32]).is_err());
+    assert!(engine.unlock_device(&[1; 31]).is_err());
+    assert!(engine.session.is_none());
+    assert_eq!(
+        engine.unlock_device(material.as_ref()).unwrap()["unlocked"],
+        true
+    );
+    let second = tempdir().unwrap();
+    let mut other = Engine::new(second.path().into());
+    other
+        .request(&json!({"cmd":"create","master":MASTER}))
+        .unwrap();
+    other.lock();
+    assert!(other.unlock_device(material.as_ref()).is_err());
+}
+
+#[test]
 fn lan_real_socket_enrollment_sync_restart_and_revocation() {
     fn run(host: &mut Engine, client: &mut Engine, request: Value) -> Result<Value> {
         std::thread::scope(|scope| {
@@ -249,8 +377,7 @@ fn lan_real_socket_enrollment_sync_restart_and_revocation() {
     let id = &joined["sync"]["device"];
     assert_eq!(host.state()["sync"]["devices"][0], *id);
     assert_eq!(host.state()["sync"]["pairing"], false);
-    let data =
-        json!({"cmd":"save","entry":null,"name":"Steam","account":"Игры","fields":fields(SECRET)});
+    let data = json!({"cmd":"save","entry":null,"name":"Steam","account":"Игры","avatar":"A".repeat(12288),"fields":fields(SECRET)});
     client.request(&data).unwrap();
     let many:Vec<_>=(0..1000).map(|i|json!({"label":format!("Код {i}"),"value":format!("запасной код {i}"),"secret":true})).collect();
     host.request(
@@ -281,8 +408,80 @@ fn lan_real_socket_enrollment_sync_restart_and_revocation() {
             .unwrap();
     }
     run(&mut host, &mut client, sync.clone()).unwrap();
+    let enable = json!({"cmd":"enablePhone","device":id});
+    let begin = json!({"cmd":"beginPhone"});
+    let poll = json!({"cmd":"pollPhone"});
+    let material = client.device_material().unwrap();
+    assert_eq!(host.request(&enable).unwrap()["phoneId"], *id);
+    let file = a.path().join("approval.bin");
+    let settings = storage::read(&file).unwrap();
+    let raw = serde_json::to_string(&*material).unwrap();
+    assert!(!String::from_utf8_lossy(&settings).contains(&raw));
+    assert!(!settings.windows(32).any(|s| s == material.as_slice()));
+    assert!(host.request(&begin).is_err());
+    assert_eq!(
+        host.request(&json!({"cmd":"disablePhone"})).unwrap()["phone"],
+        false
+    );
+    assert!(!file.exists());
+    host.lock();
+    assert!(host.request(&begin).is_err());
+    host.request(&json!({"cmd":"unlock","master":MASTER}))
+        .unwrap();
+    host.request(&enable).unwrap();
+    host.lock();
+    assert!(host
+        .request(&json!({"cmd":"beginPhone","address":"192.168.9.9"}))
+        .is_err());
+    assert_eq!(host.state()["phone"], true);
+    let initial = host.request(&begin).unwrap();
+    assert_eq!(initial["remaining"], 90);
+    assert_eq!(initial["address"], "127.0.0.1");
+    assert!(initial["qr"].as_array().unwrap().len() > 21);
+    assert!(host.request(&poll).unwrap().is_null());
+    let cancelled = host.waiting.as_ref().unwrap().payload.clone();
+    host.request(&json!({"cmd":"cancelPhone"})).unwrap();
+    assert!(host.request(&poll).is_err());
+    host.request(&begin).unwrap();
+    host.waiting.as_mut().unwrap().timeout();
+    assert!(host.request(&poll).is_err());
+    assert!(host.waiting.is_none());
+    host.request(&begin).unwrap();
+    let payload = host.waiting.as_ref().unwrap().payload.clone();
+    assert_ne!(payload, cancelled);
+    assert!(client
+        .approve_desktop(&cancelled, material.as_ref())
+        .is_err());
+    assert!(client
+        .approve_desktop(
+            &payload.replace("127.0.0.1", "127.0.0.2"),
+            material.as_ref()
+        )
+        .is_err());
+    assert!(client.approve_desktop(&payload, &[1; 32]).is_err());
+    assert!(client
+        .approve_desktop("velin:1:127.0.0.1:BAD", material.as_ref())
+        .is_err());
+    assert!(host.session.is_none());
+    std::thread::scope(|scope| {
+        let task = scope.spawn(|| client.approve_desktop(&payload, material.as_ref()));
+        while !task.is_finished() && host.session.is_none() {
+            host.request(&poll).unwrap();
+            std::thread::sleep(Duration::from_millis(15));
+        }
+        task.join().unwrap().unwrap();
+    });
+    assert_eq!(host.state()["unlocked"], true);
+    assert_eq!(host.state()["entries"], merged["entries"]);
+    assert!(host.request(&poll).is_err());
+    assert!(client.approve_desktop(&payload, material.as_ref()).is_err());
+    run(&mut host, &mut client, sync.clone()).unwrap();
     host.request(&json!({"cmd":"revoke","device":id})).unwrap();
+    assert_eq!(host.state()["phone"], false);
+    assert!(!file.exists());
     assert!(run(&mut host, &mut client, sync).is_err());
+    host.lock();
+    assert!(host.request(&begin).is_err());
     assert_eq!(client.state()["entries"], merged["entries"]);
 }
 

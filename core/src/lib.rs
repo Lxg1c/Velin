@@ -8,6 +8,7 @@ mod sync;
 
 use crate::{
     crypto::{Key, LOCAL},
+    lan::approval,
     model::Vault,
     sync::{Connection, WebDav},
 };
@@ -18,6 +19,7 @@ use std::{
     path::PathBuf,
     time::{Duration, Instant},
 };
+use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
 
 type Result<T> = std::result::Result<T, String>;
@@ -32,6 +34,8 @@ struct Local {
     connection: Option<Connection>,
     #[serde(default)]
     lan: Option<lan::Link>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    phone: Option<String>,
 }
 
 struct Session {
@@ -46,6 +50,7 @@ struct Session {
 pub struct Engine {
     dir: PathBuf,
     session: Option<Session>,
+    waiting: Option<approval::Waiting>,
 }
 
 fn param<'a>(req: &'a Value, key: &str) -> Result<&'a str> {
@@ -65,14 +70,26 @@ fn config(req: &Value) -> Result<Connection> {
 impl Engine {
     /// Pass a dedicated directory in the private, non-roaming app data area.
     pub fn new(dir: PathBuf) -> Self {
-        Self { dir, session: None }
+        Self {
+            dir,
+            session: None,
+            waiting: None,
+        }
     }
 
     pub fn lock(&mut self) {
+        self.waiting = None;
         self.session = None;
     }
 
     pub fn expire(&mut self) -> bool {
+        if self
+            .waiting
+            .as_ref()
+            .is_some_and(approval::Waiting::expired)
+        {
+            self.waiting = None;
+        }
         if self
             .session
             .as_ref()
@@ -145,9 +162,17 @@ impl Engine {
                         .as_ref()
                         .map(|c| json!({"mode":"webdav","url":c.url,"login":c.login}))
                 });
-            json!({"exists":true,"unlocked":true,"entries":s.local.vault.list(),"sync":sync})
+            let phone = s
+                .local
+                .phone
+                .as_ref()
+                .filter(|_| approval::available(&self.dir));
+            json!({"exists":true,"unlocked":true,"entries":s.local.vault.list(),"sync":sync,
+                "phoneId":phone, "phone":phone.is_some()})
         } else {
-            json!({"exists":self.path().try_exists().unwrap_or(true),"unlocked":false,"entries":[],"sync":null})
+            let exists = self.path().try_exists().unwrap_or(true);
+            json!({"exists":exists,"unlocked":false,"entries":[],"sync":null,
+                "phone":exists && approval::available(&self.dir)})
         }
     }
 
@@ -155,6 +180,7 @@ impl Engine {
         if self.session.is_some() {
             return Err("Сначала заблокируйте хранилище.".into());
         }
+        self.waiting = None;
         let guard = storage::acquire(&self.dir)?;
         let path = self.path();
         let master = param(req, "master")?;
@@ -177,6 +203,7 @@ impl Engine {
                         vault,
                         connection: Some(connection),
                         lan: None,
+                        phone: None,
                     },
                 )
             } else if cmd == "joinLan" {
@@ -192,6 +219,7 @@ impl Engine {
                         vault,
                         connection: None,
                         lan: Some(link),
+                        phone: None,
                     },
                 )
             } else {
@@ -201,12 +229,19 @@ impl Engine {
                         vault: Vault::default(),
                         connection: None,
                         lan: None,
+                        phone: None,
                     },
                 )
             };
             storage::write(&path, &key.seal(LOCAL, &local)?, true)?;
             (key, local)
         };
+        self.install(guard, key, local);
+        Ok(())
+    }
+
+    fn install(&mut self, guard: File, key: Key, local: Local) {
+        self.waiting = None;
         let host = match &local.lan {
             Some(lan::Link::Host { devices, .. }) => lan::Host::start(devices).ok(),
             _ => None,
@@ -219,7 +254,54 @@ impl Engine {
             host,
             pending: None,
         });
-        Ok(())
+    }
+
+    /// Native only. Never return this value via a WebView request or log it.
+    pub fn device_material(&mut self) -> Result<Zeroizing<[u8; 32]>> {
+        self.expire();
+        Ok(self.session.as_ref().ok_or(LOCKED)?.key.material().clone())
+    }
+
+    /// Called only by the OS bridge after it unwraps a key for this installation.
+    pub fn unlock_device(&mut self, material: &[u8]) -> Result<Value> {
+        if self.session.is_some() {
+            return Err(BAD.into());
+        }
+        let guard = storage::acquire(&self.dir)?;
+        let bytes = storage::read(&self.path())?;
+        let key = Key::from_device(material, &bytes)?;
+        let local: Local = key.open(LOCAL, &bytes).map_err(|_| approval::INVALID)?;
+        local.vault.validate()?;
+        self.install(guard, key, local);
+        Ok(self.state())
+    }
+
+    pub fn approve_desktop(&mut self, qr: &str, material: &[u8]) -> Result<()> {
+        self.expire();
+        let s = self.session.as_ref().ok_or(LOCKED)?;
+        if !bool::from(material.ct_eq(s.key.material().as_ref())) {
+            return Err(approval::INVALID.into());
+        }
+        approval::approve(s.local.lan.as_ref(), qr, &s.key)
+    }
+
+    fn poll_phone(&mut self) -> Result<Value> {
+        let waiting = self.waiting.as_mut().ok_or(approval::EXPIRED)?;
+        let Some(packet) = waiting.next() else {
+            return Ok(Value::Null);
+        };
+        let waiting = self.waiting.take().ok_or(approval::EXPIRED)?;
+        let guard = storage::acquire(&self.dir)?;
+        let bytes = storage::read(&self.path())?;
+        let key = waiting.open(&packet, &bytes)?;
+        let local: Local = key.open(LOCAL, &bytes)?;
+        local.vault.validate()?;
+        waiting.verify(&local)?;
+        // Release the one-shot listener before restarting normal LAN sync.
+        drop(waiting);
+        self.install(guard, key, local);
+        let _ = packet.reply.try_send(b"accepted".to_vec());
+        Ok(self.state())
     }
 
     pub fn checked_field(
@@ -252,6 +334,22 @@ impl Engine {
         let cmd = param(req, "cmd")?;
         match cmd {
             "state" => return Ok(self.state()),
+            "generateMaster"
+                if self.session.is_none() && !self.path().try_exists().unwrap_or(true) =>
+            {
+                return Ok(Value::String(crypto::password()?));
+            }
+            "beginPhone" if self.session.is_none() && self.path().is_file() => {
+                self.waiting = None;
+                let (waiting, info) = approval::Waiting::begin(&self.dir, req["address"].as_str())?;
+                self.waiting = Some(waiting);
+                return Ok(info);
+            }
+            "pollPhone" => return self.poll_phone(),
+            "cancelPhone" => {
+                self.waiting = None;
+                return Ok(Value::Null);
+            }
             "lock" => {
                 self.lock();
                 return Ok(self.state());
@@ -309,7 +407,7 @@ impl Engine {
                 return Ok(Value::Null);
             }
             "save" | "delete" | "sync" | "connect" | "disconnect" | "hostLan" | "connectLan"
-            | "revoke" | "importCsv" => {}
+            | "revoke" | "importCsv" | "enablePhone" | "disablePhone" => {}
             _ => return Err(BAD.into()),
         }
         // Only commit to memory after durable storage succeeds.
@@ -321,10 +419,25 @@ impl Engine {
             return Err("Сначала отключите текущую синхронизацию.".into());
         }
         match cmd {
+            "enablePhone" => {
+                let id = param(req, "device")?;
+                approval::enable(&self.dir, next.lan.as_ref(), id, &s.key)?;
+                next.phone = Some(id.to_owned());
+            }
+            "disablePhone" => {
+                approval::disable(&self.dir)?;
+                next.phone = None;
+            }
             "save" => {
                 let id = match req.get("entry") {
                     Some(Value::Null) => None,
                     Some(Value::String(id)) => Some(id.as_str()),
+                    _ => return Err(BAD.into()),
+                };
+                let avatar = match req.get("avatar") {
+                    None => None,
+                    Some(Value::Null) => Some(""),
+                    Some(Value::String(raw)) => Some(raw.as_str()),
                     _ => return Err(BAD.into()),
                 };
                 let fields = serde_json::from_value(req["fields"].clone()).map_err(|_| BAD)?;
@@ -333,6 +446,7 @@ impl Engine {
                     revision,
                     param(req, "name")?,
                     req["account"].as_str().unwrap_or_default(),
+                    avatar,
                     fields,
                 )?;
             }
@@ -368,6 +482,10 @@ impl Engine {
                     return Err(BAD.into());
                 };
                 devices.remove(param(req, "device")?).ok_or(BAD)?;
+                if next.phone.as_deref() == req["device"].as_str() {
+                    approval::disable(&self.dir)?;
+                    next.phone = None;
+                }
             }
             "sync" if next.lan.is_some() => match next.lan.as_ref().ok_or(BAD)? {
                 lan::Link::Host { devices, .. } => {
@@ -398,6 +516,10 @@ impl Engine {
                 }
             }
             "disconnect" => {
+                if next.phone.is_some() {
+                    approval::disable(&self.dir)?;
+                    next.phone = None;
+                }
                 next.connection = None;
                 next.lan = None;
             }

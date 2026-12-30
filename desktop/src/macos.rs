@@ -11,6 +11,37 @@ use std::{ffi::c_void, ptr::NonNull, sync::atomic::Ordering};
 use tao::window::Window;
 use zeroize::Zeroizing;
 
+pub fn work_area(monitor: &tao::monitor::MonitorHandle) -> Option<crate::layout::WorkArea> {
+    use tao::platform::macos::MonitorHandleExtMacOS;
+    // Called on the main event thread. Only borrow this display's NSScreen
+    // for the two frame queries, since the display can later disappear.
+    let screen = unsafe {
+        monitor
+            .ns_screen()?
+            .cast::<objc2_app_kit::NSScreen>()
+            .as_ref()?
+    };
+    let frame = screen.frame();
+    let area = screen.visibleFrame();
+    let scale = monitor.scale_factor();
+    let origin = monitor.position();
+    let left = area.origin.x - frame.origin.x;
+    // AppKit measures y from the bottom. Tao uses the top-left corner.
+    let top = frame.origin.y + frame.size.height - area.origin.y - area.size.height;
+    Some(crate::layout::WorkArea {
+        origin: (
+            origin.x + (left * scale).round() as i32,
+            origin.y + (top * scale).round() as i32,
+        )
+            .into(),
+        size: (
+            (area.size.width * scale).floor() as u32,
+            (area.size.height * scale).floor() as u32,
+        )
+            .into(),
+    })
+}
+
 pub fn report(message: &str) {
     let alert = NSAlert::new(MainThreadMarker::new().unwrap());
     alert.setMessageText(&NSString::from_str("Velin"));

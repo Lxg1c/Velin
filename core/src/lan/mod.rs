@@ -1,3 +1,4 @@
+pub(crate) mod approval;
 mod wire;
 use crate::{
     crypto::{self, Key, VAULT},
@@ -145,7 +146,7 @@ pub fn pair(
     vault.validate()?;
     let device = Secret(crypto::random()?);
     wire.send(&key.seal(PAIR, &(invite.id(), &device))?)?;
-    if wire.receive()? != b"accepted" {
+    if wire.receive()?.as_slice() != b"accepted" {
         return Err(BAD_CODE.into());
     }
     Ok((
@@ -174,7 +175,7 @@ struct Invitation {
 type Keys = Arc<Mutex<BTreeMap<String, Secret>>>;
 pub struct Packet {
     pub id: String,
-    pub data: Vec<u8>,
+    pub data: Zeroizing<Vec<u8>>,
     pub reply: SyncSender<Vec<u8>>,
     pub registration: bool,
 }
@@ -312,21 +313,19 @@ impl Host {
             self.revoke(&inv.id);
         }
     }
-    pub fn invite(&mut self, address: Option<&str>) -> Result<Value> {
-        self.cancel();
-        let ip = if let Some(value) = address {
+    fn address(&self, address: Option<&str>) -> Result<Ipv4Addr> {
+        if let Some(value) = address {
             value
                 .parse()
                 .ok()
                 .filter(|ip| self.ips.contains(ip))
-                .ok_or(INVALID)?
+                .ok_or_else(|| INVALID.into())
         } else {
-            self.ips[0]
-        };
-        let code = Zeroizing::new(BASE32_NOPAD.encode(&*Zeroizing::new(crypto::random::<16>()?)));
-        let secret = Secret::from_code(&code)?;
-        let id = secret.id();
-        let payload = Zeroizing::new(format!("velin:1:{ip}:{}", &*code));
+            Ok(self.ips[0])
+        }
+    }
+
+    fn qr(payload: &str) -> Result<Vec<String>> {
         let qr = QrCode::new(payload.as_bytes()).map_err(|_| "Не удалось создать QR-код.")?;
         let size = qr.width() + 8;
         let rows: Vec<String> = (0..size)
@@ -347,6 +346,17 @@ impl Host {
                     .collect()
             })
             .collect();
+        Ok(rows)
+    }
+
+    pub fn invite(&mut self, address: Option<&str>) -> Result<Value> {
+        self.cancel();
+        let ip = self.address(address)?;
+        let code = Zeroizing::new(BASE32_NOPAD.encode(&*Zeroizing::new(crypto::random::<16>()?)));
+        let secret = Secret::from_code(&code)?;
+        let id = secret.id();
+        let payload = Zeroizing::new(format!("velin:1:{ip}:{}", *code));
+        let rows = Self::qr(&payload)?;
         let grouped = code
             .as_bytes()
             .chunks(5)

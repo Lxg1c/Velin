@@ -7,9 +7,9 @@
   --line: rgba(217, 231, 255, .125);
   --aqua: #86f3e7;
   --warning: #ffb59d;
-  --gap: clamp(14px, 2.4vw, 34px);
-  --pad: clamp(17px, 3.2vw, 46px);
-  background: #10152b;
+  --gap: clamp(12px, 1.8vw, 24px);
+  --pad: clamp(14px, 2.3vw, 32px);
+  background: #151b2a;
   color: var(--text);
   font: 15px/1.45 "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -69,42 +69,7 @@ svg { flex-shrink: 0; display: block }
   font-weight: 650;
   letter-spacing: -.9px;
 }
-.backdrop {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  overflow: hidden;
-  background:
-    radial-gradient(ellipse 66% 82% at 98% 20%, #147f90 0%, #13466b 36%, transparent 76%),
-    radial-gradient(ellipse 70% 76% at 6% 96%, #6655bc 0%, #3b357e 34%, transparent 78%),
-    linear-gradient(120deg, #191934, #10182d 57%, #16274b);
-}
-.tide {
-  position: absolute;
-  width: 126%;
-  height: 105%;
-  left: -9%;
-  top: 34%;
-  transform: rotate(-31deg);
-  border-radius: 54% 46% 0 0;
-  background: linear-gradient(180deg, #5bc4ee1a, #101b3d3d 30%, #172654 70%);
-  box-shadow: inset 0 1px 3px #a0eaee4f, inset 0 17px 66px #5be3f338, 0 -12px 50px #4fb6ee18;
-}
-.tide.second {
-  width: 145%;
-  top: 48%;
-  left: -14%;
-  transform: rotate(-22deg);
-  background: linear-gradient(156deg, #705be02b, #26346e61, #0b142d);
-  box-shadow: inset 0 1px 4px #b5c3ff80, inset 0 22px 65px #9071ff38;
-}
-.tide.third {
-  transform: rotate(-15deg);
-  left: -15%;
-  top: 62%;
-  background: linear-gradient(140deg, #6d79e428, #131c3ac7);
-  box-shadow: inset 0 1px 2px #c0cbff38, inset 0 18px 70px #607dff35;
-}
+
 #app {
   position: relative;
   height: 100vh;
@@ -115,14 +80,9 @@ svg { flex-shrink: 0; display: block }
   flex-direction: column;
 }
 .glass, dialog.glass {
-  border-radius: 27px;
-  background: linear-gradient(135deg, rgba(28, 35, 60, .77), rgba(11, 16, 33, .71));
-  border: 1px solid rgba(218, 234, 255, .15);
-  border-top-color: rgba(235, 248, 255, .31);
-  border-bottom-color: rgba(200, 227, 255, .1);
-  box-shadow: inset 0 1px 1px #fff1, inset 0 -5px 25px #82acf208, 0 14px 44px #01061947, 0 2px 6px #03092133;
-  backdrop-filter: blur(35px) saturate(115%);
-  -webkit-backdrop-filter: blur(35px) saturate(115%);
+  border-radius: 20px;
+  background: #1b2233;
+  border: 1px solid var(--line);
 }
 .loading { margin: auto; font-size: 32px; font-weight: 600 }
 .scroll, dialog {
@@ -178,19 +138,50 @@ kbd {
   text-align: center;
 }
 
+body[data-mode=auth] #app { padding: 0; scrollbar-width: thin }
 .auth {
   position: relative;
-  width: min(100%, 414px);
+  width: min(100%, 438px);
+  flex: none;
   margin: auto;
-  padding: clamp(22px, 4vw, 36px);
+  padding: 26px 26px 24px;
   text-align: center;
 }
-.auth .brand { justify-content: center; margin: 0 auto 23px; font-size: 30px }
-.auth .logo { height: 42px; width: 42px }
-.auth p { margin: 10px auto 22px; max-width: 320px; font-size: 14px }
-.auth .primary { margin-top: 6px; min-height: 46px; font-size: 15px; width: 100% }
-.auth .link { margin: 14px -9px -4px; max-width: calc(100% + 18px) }
-.auth .join { margin-top: 11px; min-height: 45px; width: 100% }
+.auth .brand { justify-content: center; margin: 0 auto 15px; font-size: 26px }
+.auth .logo { height: 34px; width: 34px }
+.auth h1 { font-size: 21px }
+.auth p { margin: 8px auto 16px; max-width: 360px; font-size: 14px; line-height: 1.44 }
+.auth .primary { min-height: 44px; font-size: 15px; width: 100% }
+.auth > .link { margin: 8px -9px -6px; max-width: calc(100% + 18px) }
+.auth .join { margin-top: 10px; min-height: 44px; width: 100% }
+.auth .icon { width: 18px; height: 18px }
+.master-heading { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 550; color: #d4def3 }
+.master-heading .link { min-height: 28px; padding: 2px; font-size: 13px; gap: 5px }
+.master-setup > .input-row { margin-top: 4px }
+.master-setup input[type=text] { font-family: Consolas, monospace; font-size: 15px }
+.advice { display: grid; gap: 2px; margin-top: 8px }
+.advice small { margin: 0; font-size: 12px }
+.strength { display: flex; gap: 4px; align-items: center; color: var(--aqua) }
+.strength i { flex: 1; height: 4px; border-radius: 3px; background: currentColor }
+.strength span { font-size: 12px; font-weight: 600; margin-left: 6px }
+.strength[data-score="1"] { color: #ffaca8 }
+.strength[data-score="2"] { color: #ffd28c }
+.strength[data-score="3"] { color: #a0cbff }
+.strength[data-score="1"] i:nth-child(n+2),
+.strength[data-score="2"] i:nth-child(n+3),
+.strength[data-score="3"] i:nth-child(n+4) { background: var(--line) }
+.recorded input:disabled { cursor: default }
+.recorded input:disabled + span { color: var(--muted) }
+.sensitive.recorded { min-height: 25px; color: var(--text); gap: 9px }
+.recorded span { line-height: 1.4 }
+.auth #phone-code canvas { width: min(100%, 242px); border-radius: 12px; image-rendering: pixelated }
+.auth #phone-code small { margin-bottom: 5px }
+#phone-code .addresses { justify-content: center; margin: 10px 0 }
+.setting p.approve-note { margin-top: 14px }
+.connection .device .link { margin-left: auto; font-size: 13px }
+.connection .device .link .icon { width: 15px; height: 15px }
+.connection .device { flex-wrap: wrap }
+.connection .device .danger { font-size: 13px }
 .link.subdued { color: var(--muted); font-weight: 500; font-size: 13px }
 .auth > .tool { position: absolute; top: 12px; right: 12px }
 form, #edit-fields { display: flex; flex-direction: column; gap: 14px; text-align: left }
@@ -242,7 +233,7 @@ form[aria-busy="true"] button[type="submit"]::before {
 }
 .top { justify-content: space-between; padding-inline: 4px }
 .bar { display: flex; align-items: center; gap: 10px }
-.bar button { background-color: #151d3d69; color: #eef7ff; width: 42px; height: 42px; border-radius: 50% }
+.bar button { background-color: var(--soft); color: #eef7ff; width: 42px; height: 42px; border-radius: 50% }
 #sync { width: auto; border-radius: 24px; padding: 0 16px; font-size: 14px; font-weight: 500 }
 #sync .icon { width: 18px; height: 18px }
 #sync.connected .icon { color: var(--aqua) }
@@ -267,12 +258,10 @@ form[aria-busy="true"] button[type="submit"]::before {
 .search { gap: 10px; margin: 0 7px 15px; padding: 0 10px 0 13px; color: var(--muted) }
 .search input { font-size: 14px; color: var(--text); min-height: 41px }
 .search .icon { width: 18px; height: 18px }
-.search span { display: flex; gap: 3px }
-.search kbd { padding: 0 4px; font-size: 11px; color: var(--muted); min-width: 17px; border-radius: 5px }
-.search:focus-within span, .search:has(input:not(:placeholder-shown)) span { display: none }
 #services, #options { flex: 1; text-align: center }
 .service {
   width: 100%;
+  min-height: 46px;
   gap: 13px;
   padding: 8px 12px;
   border-radius: 16px;
@@ -296,7 +285,7 @@ small { color: var(--muted); margin-top: 2px; font-size: 13px }
 .account { color: #b6dce9; text-overflow: ellipsis; overflow: hidden; white-space: nowrap }
 .detail-title .account { font-size: 15px }
 .empty-search { padding: 34px 14px 12px; font-size: 14px }
-.avatar, .field-icon, .empty > span {
+.field-icon, .empty > span {
   width: 40px;
   height: 40px;
   flex-shrink: 0;
@@ -308,19 +297,10 @@ small { color: var(--muted); margin-top: 2px; font-size: 13px }
   line-height: 1;
   box-shadow: inset 0 1px 1px #fff3, 0 2px 5px #0001;
 }
-.avatar svg { height: 76%; width: 76% }
-.steam { background: linear-gradient(#1b3354, #096ca0) }
-.discord { background: linear-gradient(140deg, #786dfd, #504ed9) }
-.google, .microsoft { background: linear-gradient(130deg, #fff, #e1e9f8) }
-.telegram { background: linear-gradient(150deg, #50c2ff, #0487c2) }
-.spotify { background: #27db72 }
-.netflix { background: #0e0e10 }
-.color0 { background: linear-gradient(140deg, #2b9679, #19567c) }
-.color1 { background: linear-gradient(140deg, #df995c, #c15c79) }
-.color2 { background: linear-gradient(140deg, #b578ff, #5756bb) }
-.color3 { background: linear-gradient(140deg, #398bc5, #4642cd) }
-.color4 { background: linear-gradient(140deg, #db7385, #914095) }
-.color5 { background: linear-gradient(140deg, #77a6c2, #444874) }
+.avatar { display: block; width: 36px; height: 36px; border-radius: 9px; flex-shrink: 0 }
+.avatar-editor { display: flex; align-items: center; gap: 7px }
+.avatar-editor .tool { margin-left: auto; color: #ffabae }
+.avatar-error { color: var(--warning); font-size: 13px; overflow-wrap: anywhere }
 
 
 #detail { padding: clamp(20px, 3.2vw, 42px) clamp(17px, 3.2vw, 42px) 20px }
@@ -332,7 +312,7 @@ small { color: var(--muted); margin-top: 2px; font-size: 13px }
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.detail-title .avatar { width: 63px; height: 63px; border-radius: 19px; font-size: 30px }
+.detail-title .avatar { width: 48px; height: 48px; border-radius: 12px }
 .detail-title .soft { margin-left: auto; font-size: 14px; padding: 8px 14px; flex-shrink: 0 }
 .detail-title .icon { width: 17px; height: 17px }
 .detail-title [data-act="back"] { display: none }
@@ -355,9 +335,6 @@ small { color: var(--muted); margin-top: 2px; font-size: 13px }
 .field [data-act=copy] { color: #afeceb; background: #89eff314 }
 .value { color: #f4fcff; line-height: 1.4; letter-spacing: 2.5px; font-size: 16px; overflow: hidden; white-space: nowrap; margin-top: 3px }
 .value.exposed { letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 15px/1.49 Consolas, monospace }
-footer { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 500; color: var(--muted) }
-#detail footer { padding: 17px 3px 1px; border-top: 1px solid var(--line) }
-#detail footer .keys { margin-left: auto }
 .empty { margin: auto; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px }
 .empty p { max-width: 320px }
 .empty > span {
@@ -411,7 +388,7 @@ dialog.editor { width: min(540px, 100% - 24px) }
 .setting + .setting { border-top: 1px solid var(--line); margin-top: 19px; padding-top: 19px }
 .setting h3 { display: flex; gap: 10px; align-items: center; margin-bottom: 10px }
 .setting h3 .icon { color: var(--aqua) }
-.setting .keys .icon { width: 16px; height: 16px; margin-left: 8px }
+.setting .keys .icon { width: 16px; height: 16px; margin-right: 8px }
 .setting:last-of-type p { margin: 0 }
 .link-options { display: flex; flex-wrap: wrap; gap: 8px }
 .link-options > button { flex-grow: 1; padding-inline: 12px }
@@ -462,7 +439,7 @@ dialog.import { width: min(560px, 100% - 24px) }
 #notice.shown { opacity: 1; transform: translate(-50%, 0) }
 #notice:not(.warning) .icon { color: var(--aqua) }
 
-.compact #app { padding: 12px }
+.compact #app { padding: 0 }
 .picker {
   display: flex;
   flex-direction: column;
@@ -479,8 +456,6 @@ dialog.import { width: min(560px, 100% - 24px) }
 .picker header .avatar { width: 34px; height: 34px; border-radius: 10px }
 .picker .search { margin: 0 4px 11px }
 .picker p { font-size: 14px; margin: 0 11px 15px }
-.picker footer { margin: 7px 4px 0; padding: 12px 4px 0; border-top: 1px solid var(--line); justify-content: space-between }
-.picker footer span { display: inline-flex; gap: 4px; align-items: center; font-size: 12px }
 .picker .service { padding: 8px 12px }
 .picker .avatar, .picker .field-icon { width: 36px; height: 36px }
 .picker .service strong { font-size: 15px }
@@ -497,11 +472,13 @@ dialog.import { width: min(560px, 100% - 24px) }
 @media (max-width: 850px) {
   :root { --pad: 17px; --gap: 16px }
   .detail-title { gap: 12px }
-  .detail-title .avatar { width: 49px; height: 49px; border-radius: 15px }
   .field { padding: 10px 11px; gap: 5px }
   .field .label { margin: 0 4px }
   .field-icon { width: 35px; height: 35px }
   .detail-title .soft span { display: none }
+}
+@media (min-width: 706px) and (max-height: 665px) {
+  .directory .service { padding-block: 6px }
 }
 @media (max-width: 705px) {
   .panes { grid-template-columns: minmax(0,1fr) }
@@ -516,15 +493,13 @@ dialog.import { width: min(560px, 100% - 24px) }
   #sync span { display: none }
   .brand { font-size: 23px }
   .logo { width: 30px; height: 30px }
-  .auth { padding: 24px 21px }
+  .auth { padding: 23px 21px }
   dialog.glass { padding: 19px 18px 22px }
   .setting + .setting { margin-top: 15px; padding-top: 15px }
   .directory .search { margin: 0 6px 10px }
   .field-head { gap: 7px }
   .edit-field { padding: 10px }
   .primary, .soft { padding-inline: 14px }
-  #detail footer { font-size: 12px; gap: 6px; flex-wrap: wrap }
-  #detail footer .icon { display: none }
 }
 @media (max-width: 410px) {
   :root { --pad: 12px; --gap: 13px }
@@ -540,7 +515,9 @@ dialog.import { width: min(560px, 100% - 24px) }
   .field-head .tool { width: 24px; flex-basis: 24px }
   .sensitive { font-size: 12px; gap: 4px }
   .input-row { padding-left: 10px; gap: 0 }
-  .picker footer span:last-child { display: none }
+  .master-setup input[type=text] { font-size: clamp(12px, 3.7vw, 15px) }
+  .master-heading, .master-heading .link { font-size: 12px }
+  .auth .master-heading .icon { width: 16px; height: 16px }
 }
 @media (max-height: 450px) {
   :root { --gap: 8px }
@@ -548,7 +525,6 @@ dialog.import { width: min(560px, 100% - 24px) }
   .brand { font-size: 21px }
   .directory header { margin-bottom: 7px }
   .directory .search { margin-bottom: 6px }
-  #detail footer, .picker footer { display: none }
   .detail-title { margin-bottom: 10px }
 }
 @media (prefers-reduced-motion: reduce) {

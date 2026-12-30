@@ -39,6 +39,7 @@ final class QrScanner {
     private final HandlerThread frames = new HandlerThread("Velin QR");
     private final Dialog dialog;
     private final ImageView preview;
+    private final boolean approval;
     private final BiConsumer<String, String> callback;
     private CameraDevice camera;
     private ImageReader images;
@@ -46,7 +47,8 @@ final class QrScanner {
     private long nextFrame;
     private final Runnable timeout = () -> finish(null, "Время сканирования истекло.");
 
-    QrScanner(Activity activity, BiConsumer<String, String> callback) {
+    QrScanner(Activity activity, boolean approval, BiConsumer<String, String> callback) {
+        this.approval = approval;
         this.callback = callback;
         dialog = new Dialog(activity, android.R.style.Theme_Material_NoActionBar);
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -56,7 +58,7 @@ final class QrScanner {
         int pad = (int) (activity.getResources().getDisplayMetrics().density * 24);
         layout.setPadding(pad, pad * 2, pad, pad * 2);
         TextView title = new TextView(activity);
-        title.setText(R.string.qr_hint);
+        title.setText(approval ? R.string.qr_unlock_hint : R.string.qr_hint);
         title.setGravity(Gravity.CENTER);
         title.setTextSize(20);
         layout.addView(title);
@@ -157,8 +159,11 @@ final class QrScanner {
             }
             String result = PairCode.decode(data, width, height);
             if (result != null) {
-                if (PairCode.accepts(result)) main.post(() -> finish(result, null));
-                else main.post(() -> finish(null, "Нужен QR-код из настроек Velin."));
+                boolean valid = approval ? PairCode.desktopAddress(result) != null : PairCode.accepts(result);
+                if (valid) main.post(() -> finish(result, null));
+                else main.post(() -> finish(null, approval
+                        ? "Нужен QR-код с экрана разблокировки компьютера."
+                        : "Нужен QR-код из настроек Velin."));
                 return;
             }
             // A half-resolution monochrome preview avoids another camera stream.

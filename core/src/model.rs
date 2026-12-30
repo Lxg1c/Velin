@@ -19,6 +19,10 @@ pub struct Entry {
     name: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     account: String,
+    // Exactly 48×48 RGBA. No remote URLs, file paths or compressed image
+    // formats cross the sync boundary. Older records have no icon.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    avatar: String,
     pub fields: Vec<Field>,
 }
 
@@ -40,6 +44,18 @@ fn valid_id(id: &str) -> bool {
 
 impl Entry {
     fn validate(&self) -> Result<()> {
+        const ICON_BASE64_LEN: usize = 48 * 48 * 4 / 3 * 4;
+        // The raw byte count is a multiple of three. Canonical standard
+        // Base64 therefore has no padding and no partial final quartet.
+        if !self.avatar.is_empty()
+            && (self.avatar.len() != ICON_BASE64_LEN
+                || !self
+                    .avatar
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/')))
+        {
+            return Err("Не удалось прочитать иконку. Выберите другой файл.".into());
+        }
         let label_ok = |s: &str| {
             !s.trim().is_empty() && s.chars().count() <= 128 && !s.chars().any(char::is_control)
         };
@@ -124,7 +140,7 @@ impl Vault {
                     .iter()
                     .map(|f| json!({"label": f.label, "secret": f.secret}))
                     .collect();
-                json!({"id":id,"revision":rev,"name":name,"account":e.account,"fields":fields,"conflict":conflict})
+                json!({"id":id,"revision":rev,"name":name,"account":e.account,"avatar":e.avatar,"fields":fields,"conflict":conflict})
             })
             .collect()
     }
@@ -143,7 +159,7 @@ impl Vault {
     pub fn edit(&self, id: &str, revision: Option<&str>) -> Result<Value> {
         let (rev, entry) = self.lookup(id, revision)?;
         Ok(
-            json!({"id":id,"revision":rev,"name":entry.name,"account":entry.account,"fields":entry.fields}),
+            json!({"id":id,"revision":rev,"name":entry.name,"account":entry.account,"avatar":entry.avatar,"fields":entry.fields}),
         )
     }
 
@@ -161,7 +177,7 @@ impl Vault {
         name: &str,
         fields: Vec<Field>,
     ) -> Result<()> {
-        self.save_account(id, revision, name, "", fields)
+        self.save_account(id, revision, name, "", None, fields)
     }
 
     pub fn save_account(
@@ -170,23 +186,29 @@ impl Vault {
         revision: Option<&str>,
         name: &str,
         account: &str,
+        avatar: Option<&str>,
         fields: Vec<Field>,
     ) -> Result<()> {
-        let family = match id {
+        let (family, avatar) = match id {
             Some(id) => {
-                self.remove(id, revision)?;
-                id.to_owned()
+                let previous = self.lookup(id, revision)?.1;
+                (id.to_owned(), avatar.unwrap_or(&previous.avatar).to_owned())
             }
-            None => crypto::id()?,
+            None => (crypto::id()?, avatar.unwrap_or_default().to_owned()),
         };
         let entry = Entry {
             family,
             name: name.trim().to_owned(),
             account: account.trim().to_owned(),
+            avatar,
             fields,
         };
         entry.validate()?;
-        self.live.insert(crypto::id()?, entry);
+        let new_revision = crypto::id()?;
+        if let Some(id) = id {
+            self.remove(id, revision)?;
+        }
+        self.live.insert(new_revision, entry);
         Ok(())
     }
 }

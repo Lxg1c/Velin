@@ -41,11 +41,8 @@ pub struct Key {
 
 impl Key {
     pub fn derive(master: &str, salt: [u8; 16]) -> Result<Self> {
-        if master.chars().count() < 12 || master.len() > 4096 || master.trim().is_empty() {
-            return Err(
-                "Мастер-фраза должна содержать не менее 12 символов и занимать до 4096 байт."
-                    .into(),
-            );
+        if master.trim().is_empty() || master.len() > 4096 {
+            return Err("Введите непустой мастер-пароль до 4096 байт.".into());
         }
         let params = Params::new(65536, 3, 4, Some(32)).map_err(|_| "Ошибка параметров Argon2.")?;
         let mut blocks = Zeroizing::new(vec![Block::default(); params.block_count()]);
@@ -58,12 +55,37 @@ impl Key {
     }
 
     pub fn from_file(master: &str, file: &[u8]) -> Result<Self> {
+        Self::derive(master, Self::file_salt(file)?)
+    }
+
+    fn file_salt(file: &[u8]) -> Result<[u8; 16]> {
         if !(HEADER + 16..=MAX_FILE).contains(&file.len())
             || (&file[..8] != VAULT && &file[..8] != LOCAL)
         {
             return Err("Неизвестный формат или размер файла Velin.".into());
         }
-        Self::derive(master, file[8..24].try_into().map_err(|_| INVALID)?)
+        file[8..24].try_into().map_err(|_| INVALID.into())
+    }
+
+    pub fn from_device(material: &[u8], file: &[u8]) -> Result<Self> {
+        Self::with_material(Self::file_salt(file)?, material)
+    }
+
+    pub fn with_material(salt: [u8; 16], material: &[u8]) -> Result<Self> {
+        let mut bytes = Zeroizing::new([0; 32]);
+        if material.len() != bytes.len() {
+            return Err(INVALID.into());
+        }
+        bytes.copy_from_slice(material);
+        Ok(Self { salt, bytes })
+    }
+
+    pub fn material(&self) -> &Zeroizing<[u8; 32]> {
+        &self.bytes
+    }
+
+    pub fn salt(&self) -> &[u8; 16] {
+        &self.salt
     }
 
     pub fn seal(&self, kind: &[u8; 8], data: &impl Serialize) -> Result<Vec<u8>> {
