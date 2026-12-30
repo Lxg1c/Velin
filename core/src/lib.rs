@@ -334,11 +334,6 @@ impl Engine {
         let cmd = param(req, "cmd")?;
         match cmd {
             "state" => return Ok(self.state()),
-            "generateMaster"
-                if self.session.is_none() && !self.path().try_exists().unwrap_or(true) =>
-            {
-                return Ok(Value::String(crypto::password()?));
-            }
             "beginPhone" if self.session.is_none() && self.path().is_file() => {
                 self.waiting = None;
                 let (waiting, info) = approval::Waiting::begin(&self.dir, req["address"].as_str())?;

@@ -285,25 +285,24 @@ fn custom_icon_is_optional_validated_and_scoped_to_one_entry() {
 }
 
 #[test]
-fn generated_master_is_ephemeral_and_strength_is_advisory() {
+fn master_is_manual_and_strength_is_advisory() {
     let dir = tempdir().unwrap();
     let mut engine = Engine::new(dir.path().into());
-    let generate = json!({"cmd":"generateMaster"});
-    let first = engine.request(&generate).unwrap();
-    assert_eq!(first.as_str().unwrap().len(), 24);
-    assert_ne!(first, engine.request(&generate).unwrap());
+    assert!(engine.request(&json!({"cmd":"generateMaster"})).is_err());
+    for blank in ["", "  "] {
+        assert!(engine
+            .request(&json!({"cmd":"create","master":blank}))
+            .is_err());
+    }
     assert!(!engine.path().exists());
-    assert!(engine
-        .request(&json!({"cmd":"create","master":""}))
-        .is_err());
     engine
         .request(&json!({"cmd":"create","master":"Я"}))
         .unwrap();
-    assert!(engine.request(&generate).is_err());
+    let password = engine.request(&json!({"cmd":"generate"})).unwrap();
+    assert_eq!(password.as_str().unwrap().len(), 24);
     engine.lock();
-    assert!(engine.request(&generate).is_err());
     assert!(engine
-        .request(&json!({"cmd":"unlock","master":first}))
+        .request(&json!({"cmd":"unlock","master":"я"}))
         .is_err());
     engine
         .request(&json!({"cmd":"unlock","master":"Я"}))

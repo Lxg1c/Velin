@@ -1,132 +1,133 @@
-English · [Русский](README.ru.md)
+English · [Russian](README.ru.md)
 
 <p align="center"><img src="docs/banner-en.png" width="100%" alt="Velin. Your passwords on your devices."></p>
 
-<p align="center"><b>A Rust password manager for Windows, Android and macOS</b><br>Keep an encrypted vault on each device. Sync over your home network. Pick the exact field to fill.</p>
+<p align="center"><b>A local password manager built in Rust</b><br>Keep your vault on your devices. Pair them over Wi-Fi. Fill one field at a time.</p>
 
 <p align="center">
-  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.2-beta.3/Velin-Setup-x64.exe"><img src="docs/windows.svg" width="31%" alt="Download the Windows x64 installer"></a>
-  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.2-beta.3/Velin-Android.apk"><img src="docs/android.svg" width="31%" alt="Download the Android APK"></a>
-  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.2-beta.3/Velin-macOS-universal.dmg"><img src="docs/macos.svg" width="31%" alt="Download the macOS disk image for Apple silicon and Intel"></a>
+  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.3/Velin-Setup-x64.exe"><img src="docs/windows.svg" width="31%" alt="Download the Windows x64 installer"></a>
+  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.3/Velin-Android.apk"><img src="docs/android.svg" width="31%" alt="Download the Android APK"></a>
+  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.3/Velin-macOS-universal.dmg"><img src="docs/macos.svg" width="31%" alt="Download the macOS disk image for Apple silicon and Intel"></a>
 </p>
 
-<p align="center"><a href="https://github.com/Lxg1c/Velin/releases/tag/v0.1.2-beta.3">Version 0.1.2 beta 3</a>　·　<a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.2-beta.3/SHA256SUMS.txt">SHA-256 checksums</a>　·　<a href="docs/security.md">Security (RU)</a>　·　<a href="docs/build.md">Build guide (RU)</a></p>
+<p align="center"><a href="https://github.com/Lxg1c/Velin/releases/tag/v0.1.3">Version 0.1.3</a>　·　<a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.3/SHA256SUMS.txt">SHA-256 checksums</a>　·　<a href="docs/security.en.md">Security</a>　·　<a href="docs/build.en.md">Build from source</a></p>
+
+<p align="center"><a href="#create-your-vault">First launch</a>　·　<a href="#quick-fill">Quick fill</a>　·　<a href="#sync-over-wi-fi">Wi-Fi sync</a>　·　<a href="#import-from-a-browser">Import</a>　·　<a href="#back-up-your-vault">Backups</a></p>
 
 > [!IMPORTANT]
-> This beta has not had an independent security audit. Try it with fictional entries first. Keep another secure copy of important passwords and recovery codes.
-
-## First launch
-
-The app is in Russian. This guide includes the labels you'll see on screen.
-
-**On your first device**, Velin fills both password fields with the same random 24-character password. **Сгенерировать** (Generate) replaces both values. Each eye button reveals only its own field. Record the password somewhere safe outside Velin, then check **Я сохранил мастер-пароль** (“I've saved my master password”). Choose **Создать хранилище** to create your vault.
-
-You can edit either field independently. To change one character, correct it in both places. **Совпадают** means the passwords match. To use your own passphrase, replace both values. Velin rejects blank passwords. We recommend a unique passphrase of at least 16 characters. **There is no password reset.** You'll need the master password to open a backup or connect a new device.
-
-![Revealing and recording a generated master password during setup](docs/master.gif)
-
-**On your next device**, under **Уже есть хранилище?** (Already have a vault?), choose **По Wi-Fi** to [pair it with your existing vault](#pair-a-phone-or-another-computer) or **WebDAV** to open a remote vault. Creating another vault with the same password gives you two independent vaults.
+> Velin has not undergone an independent security audit. Try it with fictional data first. Keep a separate, secure copy of essential passwords and recovery codes.
 
 <details>
-<summary><b>Installation instructions</b></summary>
+<summary><b>Installation and system requirements</b></summary>
 
-| Platform | How to install |
+| Platform | Installation |
 | --- | --- |
-| [Windows x64](https://github.com/Lxg1c/Velin/releases/download/v0.1.2-beta.3/Velin-Setup-x64.exe) | Run the installer and open Velin from the Start menu. It uses [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). The installer has no publisher signature. |
-| [Android 8+](https://github.com/Lxg1c/Velin/releases/download/v0.1.2-beta.3/Velin-Android.apk) | Open the APK on an ARM64 or x86-64 device with an up-to-date Android System WebView. See the [Android guide (RU)](android/README.md). |
-| [macOS 12+](https://github.com/Lxg1c/Velin/releases/download/v0.1.2-beta.3/Velin-macOS-universal.dmg) | Open the disk image and drag Velin into Applications. The universal build supports Apple silicon and Intel. It hasn't been tested on a Mac. macOS may block it because it lacks Apple Developer ID signing and notarization. You can also [build from source (RU)](docs/build.md). |
+| [Windows x64](https://github.com/Lxg1c/Velin/releases/download/v0.1.3/Velin-Setup-x64.exe) | Quit Velin from the system tray before updating. Run the installer and open Velin from the Start menu. Requires [WebView2](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). The installer has no publisher signature. |
+| [Android 8+](https://github.com/Lxg1c/Velin/releases/download/v0.1.3/Velin-Android.apk) | Open the APK on an ARM64 or x86-64 device with a current Android System WebView. Install updates over the existing app to preserve the local vault. [Android guide](android/README.en.md) |
+| [macOS 12+](https://github.com/Lxg1c/Velin/releases/download/v0.1.3/Velin-macOS-universal.dmg) | Drag Velin into Applications. The universal build supports Apple silicon and Intel. It has an ad hoc signature and has not been tested on a Mac. macOS may block it because it lacks Developer ID signing and notarization. |
 
-All three downloads are on [GitHub Releases](https://github.com/Lxg1c/Velin/releases). Sign in if the repository is private. Compare the SHA-256 hash of your download with the checksum listed for the same release.
+Download files from [GitHub Releases](https://github.com/Lxg1c/Velin/releases) and compare the SHA-256 digest of each download with the checksums for that version. Sign in if the repository is private.
 
 </details>
 
-## Several accounts for one service
+## Create your vault
 
-Click **+** next to **Сервисы** (Services). Enter the service name and an optional account label. For example, you can have two Steam entries labelled “Personal” and “Work”. Search matches both the service name and the account label.
+**On your first device**, choose a unique master password and type it in both fields. Each eye button shows only its own field. Open **Password tips** for local feedback on length, repeated characters and predictable sequences. These suggestions are optional.
 
-Each entry starts with email and password fields. Rename or remove them, add a username, PIN or recovery codes, and choose which values to hide. The dice button generates a random 24-character password.
+**Keep the master password somewhere safe.** You need it to connect another device or open a backup. This version cannot change or reset it.
 
-Service names appear as text by default. To add your own icon, open the entry editor and select a local PNG, JPEG or WebP file up to 4 MiB. Velin keeps a 48 × 48 thumbnail inside that encrypted entry. You can replace or remove it at any time. The app never asks a website for its logo.
+<p align="center"><img src="docs/master-en.gif" width="370" alt="Entering a master password, expanding the optional tips and confirming the password"></p>
 
-Each entry needs at least one populated field. You can add as many fields and accounts as fit in the 8 MiB vault.
+<p align="center"><sub>This guide and its demos use English labels. The installed app currently displays Russian. <a href="README.ru.md">See the original labels</a>.</sub></p>
 
-![Two Steam accounts with different labels and custom fields](docs/vault.png)
+**Already have a vault?** Select **Wi-Fi** to [pair with your first device](#sync-over-wi-fi) or **WebDAV** to open an existing remote file. Creating two vaults with the same password leaves them independent.
 
-## Fill a single field
+## Save several accounts for one service
 
-1. Check the website address or app name, then click the field you want to fill.
+Select **+** beside **Services**. Give each account a label, such as **Personal** or **Work**, so you can find the right Steam login by typing either its service name or its label.
+
+![Two Steam accounts with independent labels and custom fields](docs/vault-en.png)
+
+- Start with email and password, rename or remove either field, and add usernames, PINs or recovery codes. Choose which values to hide. The dice button generates a 24-character password for a service.
+- Store at least one populated field per entry. You can add as many fields and accounts as fit in the 8 MiB vault.
+- Optionally choose a local PNG, JPEG or WebP up to 4 MiB. Velin stores a 48 × 48 thumbnail inside the encrypted entry. It never requests a logo from the website.
+
+## Quick fill
+
+1. Check the destination website or app and focus the field you want to fill.
 2. Press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd> on Windows or <kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd> on Mac. Unlock Velin if prompted.
-3. Search for the service or account label. Use the arrow keys and <kbd>Enter</kbd> to choose an entry, then a field. Press <kbd>Esc</kbd> to cancel.
+3. Search for a service. Use the arrow keys and <kbd>Enter</kbd> to choose an account and then a field. Press <kbd>Esc</kbd> to cancel.
 
-![Finding a Steam account and choosing its password in the compact picker](docs/quick-en.gif)
+![Searching for Steam and filling its password field](docs/quick-en.gif)
 
-Change the shortcut in **Настройки → Быстрая вставка** (Settings → Quick fill). macOS requires Accessibility permission. Velin types the selected value directly and leaves the form for you to submit. It may cancel if focus changes. It cannot verify the website's domain or the exact field inside a browser tab.
+Change the shortcut under **Settings → Quick fill**. On macOS, grant Accessibility access. Velin types the selected value and leaves submission to you. It may cancel if focus changes. It cannot verify the website's domain or the exact field inside a browser tab.
 
-On Android, open the entry and copy the value you need. This beta doesn't integrate with Android Autofill. Other apps may read the clipboard. Velin tries to clear its copy after 30 seconds if the clipboard is unchanged.
+On Android, open an entry and copy the value you need. Android Autofill is not available in this version. Other apps may read the clipboard. Velin tries to clear its copy after 30 seconds if the clipboard is unchanged.
 
-## Pair a phone or another computer
+## Sync over Wi-Fi
 
-Pick a host, such as your home computer. Your devices can sync through it without a cloud account.
+Choose one device as the host. A desktop on Ethernet and a phone on Wi-Fi can pair through the same trusted router. No cloud account is required.
 
-1. Connect both devices to the same trusted private network. The computer can use Ethernet on the same router.
-2. On the host, open **Настройки → Раздавать по Wi-Fi → Показать код** (Settings → Share over Wi-Fi → Show code). If several addresses appear, select the one on your home network.
-3. On the new phone, choose **По Wi-Fi → Сканировать QR-код**. You can also enter the address and one-time code manually on any device.
-4. Enter your master password in Velin on the new device. Check that its device ID matches the ID shown in the host's settings.
+1. On the host, open **Settings → Share over Wi-Fi → Show code**. If several addresses appear, select the one on your home network.
+2. On the new phone, choose **Wi-Fi → Scan QR code**. You can also enter the address and one-time code manually on any device.
+3. Enter your master password on the new device and choose **Connect**. Check that the device ID matches the one listed on the host.
 
-![Pairing a phone with an example QR code](docs/pair.gif)
+![Pairing an Android phone with a desktop using a sample QR code](docs/pair-en.gif)
 
-**The pairing code lasts five minutes.** Request a fresh code for each attempt. The QR code contains no master password, but anyone who sees it could request an encrypted copy of your vault. Keep it private. The demo uses an inactive code.
+**The pairing code lasts five minutes.** It contains no master password, but anyone with a valid code could request an encrypted copy of your vault. Keep the code private and request a new one for each attempt.
 
-Edits save locally right away. Keep Velin unlocked on both devices and open on your phone. Clients sync when you unlock the vault, after edits and roughly once a minute. Two clients need access to the host to exchange changes. If you edit the same entry offline on two devices, review both versions before deleting either one.
-
-### Unlock with Android
-
-On a supported Android 11+ device with a secure screen lock, open Velin with your master password. Go to **Настройки → Отпечаток или код экрана → Включить быстрый вход** and confirm the system prompt. This is optional. [Android Keystore requires authentication for each use](https://developer.android.com/identity/sign-in/biometric-auth#auth-per-use) of Velin's device key, using a strong biometric or the phone's screen lock PIN, pattern or password.
-
-Anyone who can pass that check can open Velin on the phone. Keep your master password separately. A screen lock reset, loss of the device key or reinstalling the app can leave quick unlock unavailable. Uninstalling the app also deletes its local vault.
+Edits save locally straight away. Keep Velin unlocked on both devices and in the foreground on the phone. Clients sync on unlock, after edits and roughly once a minute. Two clients need access to the host to exchange changes. If you edit an entry on both devices while offline, review both versions before deleting either one.
 
 ### Approve a desktop unlock from your phone
 
-Update all devices to 0.1.1 or later before enabling phone approval or saving custom icons. Older builds cannot read the new fields. After pairing, enable Android quick unlock as described above. Keep both devices on the same private network.
+Update all devices to 0.1.1 or later before enabling phone approval or saving custom icons. Older versions cannot read the extra fields.
 
-1. On the desktop host, open **Настройки**. Match the phone's ID under **Подключённые устройства**, then choose **Вход с телефона → Разрешить**. Only one phone can hold this permission at a time.
-2. On Velin's desktop lock screen, choose **Войти с телефона**. This creates a separate **90-second unlock QR code**.
-3. Open and unlock Velin on the phone. Choose **Настройки → Подтвердить вход на компьютере**, scan the code, check the computer's address and authenticate with Android.
+1. On a paired Android 11+ device with a secure screen lock, open **Settings → Fingerprint or screen lock → Enable quick unlock** and confirm the system prompt.
+2. On the desktop host, find the phone's ID under **Settings → Connected devices** and allow phone unlock. Only one phone can hold this permission at a time.
+3. On the desktop lock screen, select **Unlock with phone**. This creates a separate **90-second unlock code**.
+4. Open Velin on the phone, choose **Settings → Approve desktop unlock**, scan the QR code, verify the host address and authenticate with Android.
 
-Only approve a code you just requested on your own computer. To turn this off while keeping Wi-Fi sync, choose **Отключить вход** next to that phone on the host.
+![A desktop unlock request and the corresponding approval action on the paired phone](docs/approval-en.png)
 
-![Desktop unlock request and Android approval button with an inactive example QR code](docs/approval.png)
+Only approve requests you just started on your own computer. Both devices must be on the same trusted network. You can turn off phone unlock in the host's settings and keep sync enabled.
+
+<details>
+<summary><b>Who can unlock the vault on Android?</b></summary>
+
+[Android Keystore](https://developer.android.com/identity/sign-in/biometric-auth#auth-per-use) requires authentication on each use of the device key. Anyone who can pass the system check with a strong biometric, PIN, pattern or password can open Velin on that phone. A screen lock reset, loss of the device key or reinstalling the app can leave quick unlock unavailable. Uninstalling the app also deletes its local vault.
+
+</details>
 
 <details>
 <summary><b>Connection problems or a lost device</b></summary>
 
 - Check the host address. Guest Wi-Fi often isolates devices. Velin uses a private IPv4 address and TCP port 47631. Keep this port closed to the internet.
-- If the host's IP address changes, lock and reopen the host vault. Verify the client still has its local copy, disconnect it in Settings and pair it again.
-- If a phone goes missing, choose **Отозвать** (Revoke) next to its ID on the host. This stops future sync. Previously saved data stays on the phone. Change any service passwords that may have been exposed.
+- If the host's address changes, lock and reopen the host vault. Verify the client still has its local copy, disconnect it in Settings and pair it again.
+- If a phone goes missing, select **Revoke** beside its ID on the host. This stops future sync. Previously saved data stays on the phone. Change any service passwords that may have been exposed.
 
 </details>
 
 <details>
-<summary><b>When your devices rarely share a network</b></summary>
+<summary><b>Sync across networks with WebDAV</b></summary>
 
-You can opt into WebDAV over HTTPS. On the first device, supply a direct URL for a new file in an existing folder, your login and an app password. On the next device, choose **WebDAV** and enter the same settings and master password. The server must support strong ETags and conditional writes. Disconnect the current sync mode before switching. Phone approval requires local pairing.
+On the first device, supply a direct HTTPS URL for a new file in an existing folder, your login and an app password. On the next device, choose **WebDAV** and enter the same settings and master password. The server must support strong ETags and conditional writes. Disconnect the current sync mode before switching. Phone approval requires local pairing.
 
 </details>
 
-## Import passwords from a browser
+## Import from a browser
 
-Export your saved logins to CSV using your browser's built-in tools. See the instructions for [Google Password Manager in Chrome](https://support.google.com/chrome/answer/13068232?hl=en) or [Firefox](https://support.mozilla.org/en-US/kb/export-login-data-firefox).
+Export your saved logins to CSV with the tools built into [Google Password Manager in Chrome](https://support.google.com/chrome/answer/13068232?hl=en) or [Firefox](https://support.mozilla.org/en-US/kb/export-login-data-firefox).
 
-In Velin, open **Настройки → Импорт паролей из CSV**. Choose the file, then select individual rows or **Выбрать все** (Select all). Filter by service, login or website. Velin skips exact duplicates and keeps entries with different passwords separate.
+In Velin, open **Settings → Import passwords from CSV → Choose file**. Filter by service, login or website. Select individual rows or use **Select all**, then choose **Import**. Velin skips exact duplicates and keeps entries with different passwords separate.
 
-![Previewing a CSV file and selecting two accounts to import](docs/import-en.gif)
+![Reviewing a CSV export and selecting only the accounts to import](docs/import-en.gif)
 
 > [!WARNING]
 > The CSV contains plaintext passwords. Keep it out of chats, cloud storage and source control. After checking your imported entries, delete the file and any copies.
 
 Velin accepts compatible UTF-8 exports from Chrome, Edge, Firefox, Safari and other managers. Use commas, semicolons or tabs as separators. Each file can contain up to 5,000 rows and be up to 4 MiB. CSV import does not transfer passkeys.
 
-## Find and back up your vault
+## Back up your vault
 
 | Platform | Encrypted file |
 | --- | --- |
@@ -136,9 +137,9 @@ Velin accepts compatible UTF-8 exports from Chrome, Edge, Firefox, Safari and ot
 
 On desktop, quit Velin from the tray or menu bar and copy the encrypted file to a separate, protected drive. Keep earlier backups because deletions sync across devices. Store your master password separately from the backup.
 
-Velin derives the vault key with Argon2id and encrypts the file with XChaCha20-Poly1305. The vault locks after five minutes of inactivity. Malware on a compromised device can still capture keystrokes or read an unlocked vault. See [security and limitations (RU)](docs/security.md).
+Velin derives the vault key with Argon2id and encrypts the file with XChaCha20-Poly1305. The vault locks after five minutes of inactivity. Malware on a compromised device can still capture keystrokes or read an unlocked vault. Read the [security guide](docs/security.en.md) for limitations and recovery steps.
 
 ---
 
-<p align="center"><a href="docs/build.md">Build from source (RU)</a>　·　<a href="docs/bridge.md">Core API (RU)</a>　·　<a href="https://github.com/Lxg1c/Velin/issues">Report an issue</a></p>
-<p align="center"><sub>The glass panels and page design draw inspiration from <a href="https://github.com/fursonek/smooth">Smooth</a>. All demos use fictional data.</sub></p>
+<p align="center"><a href="docs/build.en.md">Build from source</a>　·　<a href="docs/bridge.en.md">Core API</a>　·　<a href="https://github.com/Lxg1c/Velin/issues">Report an issue</a></p>
+<p align="center"><sub>The glass panels and page design draw inspiration from <a href="https://github.com/fursonek/smooth">Smooth</a>. All demos use fictional data and inactive QR codes.</sub></p>

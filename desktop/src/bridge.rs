@@ -112,6 +112,31 @@ pub fn response(id: u64, result: Result<Value, String>) -> Zeroizing<String> {
     script(payload)
 }
 
+/// Only a native constant can reach the system browser. The WebView itself
+/// remains restricted to its bundled page, including during first-run setup.
+pub fn password_guide(
+    request: &Value,
+    open: impl FnOnce(&'static str) -> bool,
+) -> Result<Value, String> {
+    const OWASP: &str = "https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x15-V6-Authentication.md#v62-password-security";
+    const ITU: &str = "https://www.itu.int/rec/dologin_pub.asp?id=T-REC-X.1283-202409-I%21%21PDF-E&lang=e&type=items#page=11";
+    // The dispatcher already checked id and cmd. Reject any additional arguments.
+    let guide = request
+        .as_object()
+        .filter(|fields| fields.len() == 3)
+        .and_then(|fields| fields.get("guide")?.as_str());
+    let url = match guide {
+        Some("owasp") => OWASP,
+        Some("itu") => ITU,
+        _ => return Err("Неизвестный источник рекомендаций.".into()),
+    };
+    if open(url) {
+        Ok(Value::Bool(true))
+    } else {
+        Err("Не удалось открыть ссылку в браузере.".into())
+    }
+}
+
 pub enum Reply {
     Script(Zeroizing<String>, Option<bool>),
     Field {
@@ -230,6 +255,43 @@ impl Worker {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn password_guides_use_only_fixed_browser_destinations() {
+        for (guide, expected) in [
+            (
+                "owasp",
+                "https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x15-V6-Authentication.md#v62-password-security",
+            ),
+            (
+                "itu",
+                "https://www.itu.int/rec/dologin_pub.asp?id=T-REC-X.1283-202409-I%21%21PDF-E&lang=e&type=items#page=11",
+            ),
+        ] {
+            let req = json!({"id": 1, "cmd": "passwordGuide", "guide": guide});
+            let result = password_guide(&req, |url| {
+                assert_eq!(url, expected);
+                true
+            });
+            assert_eq!(result, Ok(Value::Bool(true)));
+            assert!(password_guide(&req, |_| false).is_err());
+        }
+    }
+
+    #[test]
+    fn password_guides_reject_overrides_before_calling_the_os() {
+        for req in [
+            json!({"id": 1, "cmd": "passwordGuide"}),
+            json!({"id": 1, "cmd": "passwordGuide", "guide": ["owasp"]}),
+            json!({"id": 1, "cmd": "passwordGuide", "guide": "ITU"}),
+            json!({"id": 1, "cmd": "passwordGuide", "guide": "itu\u{0}other"}),
+            json!({"id": 1, "cmd": "passwordGuide", "guide": "https://example.org"}),
+            json!({"id": 1, "cmd": "passwordGuide", "guide": "itu", "url": "file:///test"}),
+            json!({"id": 1, "cmd": "passwordGuide", "guide": "owasp", "args": []}),
+        ] {
+            assert!(password_guide(&req, |_| panic!("unexpected browser call")).is_err());
+        }
+    }
 
     #[cfg(windows)]
     #[test]

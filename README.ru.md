@@ -5,25 +5,25 @@
 <p align="center"><b>Менеджер паролей на Rust для Windows, Android и macOS</b><br>Храните данные локально. Переносите их по домашней сети. Выбирайте, какое поле вставить.</p>
 
 <p align="center">
-  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.2-beta.3/Velin-Setup-x64.exe"><img src="docs/windows.svg" width="31%" alt="Скачать установщик Windows x64"></a>
-  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.2-beta.3/Velin-Android.apk"><img src="docs/android.svg" width="31%" alt="Скачать APK Android"></a>
-  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.2-beta.3/Velin-macOS-universal.dmg"><img src="docs/macos.svg" width="31%" alt="Скачать DMG Apple Silicon и Intel"></a>
+  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.3/Velin-Setup-x64.exe"><img src="docs/windows.svg" width="31%" alt="Скачать установщик Windows x64"></a>
+  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.3/Velin-Android.apk"><img src="docs/android.svg" width="31%" alt="Скачать APK Android"></a>
+  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.3/Velin-macOS-universal.dmg"><img src="docs/macos.svg" width="31%" alt="Скачать DMG Apple Silicon и Intel"></a>
 </p>
 
-<p align="center"><a href="https://github.com/Lxg1c/Velin/releases/tag/v0.1.2-beta.3">Версия 0.1.2 beta 3</a>　·　<a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.2-beta.3/SHA256SUMS.txt">SHA-256</a>　·　<a href="docs/security.md">Как защищены данные</a>　·　<a href="docs/build.md">Сборка</a></p>
+<p align="center"><a href="https://github.com/Lxg1c/Velin/releases/tag/v0.1.3">Версия 0.1.3</a>　·　<a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.3/SHA256SUMS.txt">SHA-256</a>　·　<a href="docs/security.md">Как защищены данные</a>　·　<a href="docs/build.md">Сборка</a></p>
 
 > [!IMPORTANT]
 > Это тестовая версия без независимого аудита безопасности. Начните с вымышленных данных. Не делайте Velin единственным местом хранения важных паролей и кодов восстановления.
 
 ## Первый запуск
 
-**На первом устройстве** Velin заполнит оба поля одним случайным мастер-паролем из 24 символов. Кнопка **Сгенерировать** заменит пароль сразу в обоих полях. Значок глаза показывает содержимое только своего поля. Запишите пароль в надёжном месте отдельно от устройства и отметьте **Я сохранил мастер-пароль**. Нажмите **Создать хранилище**, когда будете готовы.
+**На первом устройстве** придумайте мастер-пароль и введите его в оба поля. Значок глаза показывает содержимое только своего поля. Когда появится отметка **Совпадают**, нажмите **Создать хранилище**.
 
-Оба поля можно редактировать независимо. Если меняете один символ, исправьте его и в подтверждении. Когда пароли совпадут, рядом с кнопкой генерации появится **Совпадают**. Можно полностью заменить оба значения своим паролем. Индикатор оценивает длину, повторы и простые сочетания локально. Рекомендуем уникальный пароль от 16 символов или несколько случайных слов. Пустой пароль или пароль из одних пробелов не принимается.
+Раскройте **Рекомендации по выбору пароля**, чтобы проверить длину, повторы и простые сочетания. Проверки работают на устройстве. Все пункты необязательны. Выберите уникальную фразу от 15 символов, например из нескольких случайных слов. Заглавные буквы, цифры и спецсимволы можно использовать по желанию.
 
-**Сброса мастер-пароля нет.** Он понадобится при восстановлении из резервной копии и для подключения нового устройства.
+**Сохраните мастер-пароль в надёжном месте.** В этой версии его нельзя сменить или восстановить. Он понадобится для открытия резервной копии и подключения нового устройства.
 
-![Как посмотреть сгенерированный пароль, сменить его и отметить, что он записан](docs/master.gif)
+<p align="center"><img src="docs/master.gif" width="370" alt="Ввод мастер-пароля, раскрытие рекомендаций и подтверждение пароля"></p>
 
 **На втором устройстве** в разделе **Уже есть хранилище?** выберите **По Wi-Fi** для подключения по локальной сети или **WebDAV** для открытия файла на сервере. Если создать второе хранилище с тем же паролем, оно останется отдельным.
 
@@ -32,9 +32,9 @@
 
 | Платформа | Что сделать |
 | --- | --- |
-| [Windows x64](https://github.com/Lxg1c/Velin/releases/download/v0.1.2-beta.3/Velin-Setup-x64.exe) | Запустите установщик. Откройте Velin из меню «Пуск». Нужен [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Установщик без подписи издателя. |
-| [Android 8+](https://github.com/Lxg1c/Velin/releases/download/v0.1.2-beta.3/Velin-Android.apk) | Откройте APK на телефоне. Поддерживаются ARM64 и x86-64. [Подробнее о мобильной версии](android/README.md). |
-| [macOS 12+](https://github.com/Lxg1c/Velin/releases/download/v0.1.2-beta.3/Velin-macOS-universal.dmg) | Откройте образ и перетащите Velin в «Программы». Сборка для Apple Silicon и Intel. Запуск на Mac не проверен. Нет подписи Developer ID и нотариального заверения Apple, поэтому система может заблокировать запуск. Доступна [сборка из исходников](docs/build.md). |
+| [Windows x64](https://github.com/Lxg1c/Velin/releases/download/v0.1.3/Velin-Setup-x64.exe) | Запустите установщик. Откройте Velin из меню «Пуск». Нужен [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Установщик без подписи издателя. |
+| [Android 8+](https://github.com/Lxg1c/Velin/releases/download/v0.1.3/Velin-Android.apk) | Откройте APK на телефоне. Поддерживаются ARM64 и x86-64. [Подробнее о мобильной версии](android/README.md). |
+| [macOS 12+](https://github.com/Lxg1c/Velin/releases/download/v0.1.3/Velin-macOS-universal.dmg) | Откройте образ и перетащите Velin в «Программы». Сборка для Apple Silicon и Intel. Запуск на Mac не проверен. Нет подписи Developer ID и нотариального заверения Apple, поэтому система может заблокировать запуск. Доступна [сборка из исходников](docs/build.md). |
 
 Для скачивания из приватного репозитория понадобится вход в GitHub. Все три файла находятся в [Releases](https://github.com/Lxg1c/Velin/releases). Сверьте контрольную сумму скачанного файла с SHA-256 соответствующей версии.
 

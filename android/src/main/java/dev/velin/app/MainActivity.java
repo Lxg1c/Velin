@@ -289,6 +289,11 @@ public final class MainActivity extends Activity {
             main.post(() -> { if (sender == port) restart(); });
             return;
         }
+        PasswordGuide guide = PasswordGuide.parse(text);
+        if (guide != null) {
+            main.post(() -> openGuide(sender, guide));
+            return;
+        }
         String packet = nativeRequest(directory, text);
         if (sender != port) return;
         main.post(() -> {
@@ -322,6 +327,27 @@ public final class MainActivity extends Activity {
                 restart();
             }
         });
+    }
+
+    private void openGuide(WebMessagePort sender, PasswordGuide guide) {
+        if (sender != port) return;
+        if (guide.url == null || !resumed || !hasWindowFocus() || !screenUnlocked()
+                || chooser != null || scanId != 0 || current != null) {
+            reply(sender, guide.id, null, "Не удалось открыть рекомендацию.");
+            return;
+        }
+        // Resolve a general HTTPS browser, avoiding domain-specific app links.
+        Intent browser = new Intent(Intent.ACTION_VIEW, Uri.parse(guide.url))
+                .addCategory(Intent.CATEGORY_BROWSABLE);
+        browser.setSelector(new Intent(Intent.ACTION_VIEW, Uri.parse("https:"))
+                .addCategory(Intent.CATEGORY_BROWSABLE));
+        try {
+            startActivity(browser);
+        } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
+            reply(sender, guide.id, null, "Не удалось открыть браузер.");
+            return;
+        }
+        reply(sender, guide.id, Boolean.TRUE, null);
     }
 
     private void requestCamera(long id, boolean approval) {

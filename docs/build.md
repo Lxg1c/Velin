@@ -21,7 +21,7 @@ cargo build --locked --release -p velin-desktop
 makensis -INPUTCHARSET UTF8 windows/installer.nsi
 ```
 
-Программа появится в `target/release/velin.exe`, установщик в `target/release/Velin-Setup-x64.exe`. Для GNU-сборки положите рядом с программой x64-версию WebView2Loader.dll из соответствующего пакета webview2-com-sys и передайте `-DGNU_LOADER` в makensis. Установщик бета-версии собран этим способом. Он устанавливает программу для текущего пользователя и при удалении оставляет хранилище на диске.
+Программа появится в `target/release/velin.exe`, установщик в `target/release/Velin-Setup-x64.exe`. Для GNU-сборки положите рядом с программой x64-версию WebView2Loader.dll из соответствующего пакета webview2-com-sys и передайте `-DGNU_LOADER` в makensis. Установщик ставит программу для текущего пользователя и при удалении оставляет хранилище на диске.
 
 Проверка загрузки WebView2 в интерактивной сессии Windows запускается отдельно.
 
@@ -60,7 +60,10 @@ npm install --prefix tests/ui
 npm exec --prefix tests/ui -- playwright install chromium
 node tests/ui/test.cjs
 node tests/ui/demos.cjs
+node tests/ui/demos.cjs --en
 ```
+
+Для обновления только демонстрации создания хранилища добавьте `--master-only`. Параметр `--en` переводит подписи и интерфейс на демонстрационном стенде. Установленная программа остаётся на русском языке.
 
 [GitHub Actions](../.github/workflows/build.yml) можно запустить вручную через **Actions → Build Velin → Run workflow**. Там собирается тестовый APK. Подписанный APK для обновлений создаётся отдельно. На GitHub не должны попадать пользовательские хранилища, CSV, ключи подписи и настройки устройств.
 

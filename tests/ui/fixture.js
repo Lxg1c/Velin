@@ -19,8 +19,7 @@
     window.receive({event:quick ? 'quick' : 'normal'});
   };
   // Test values only. Keep counters but never retain a submitted passphrase.
-  const generated = n => 'M8?vT@7kB2!sZ6+qN4#a' + n.toString(36).padStart(4,'0');
-  const authMock = window.authMock = {generations:0, creates:0, resizes:[],holdGeneration:location.hash==='#new-pending'};
+  const authMock = window.authMock = {creates:0, resizes:[], guides:[]};
   let enabled = false;
   let phoneId = null;
   let polls = 0;
@@ -29,10 +28,16 @@
     return {exists, unlocked:auth, phone:!!phoneId,phoneId:auth?phoneId:null,sync:auth ? sync : null, entries: auth ? Object.entries(values).map(([id,e])=>({id,name:e.name,account:e.account,avatar:e.avatar,fields:e.fields.map(([label,_,secret])=>({label,secret}))})) : []};
   }
   window.ipc = {postMessage(raw) {
-    const {id,cmd,entry,index,fields,name,account,avatar,hotkey,login,url,indices,master,mode,height} = JSON.parse(raw);
+    const message = JSON.parse(raw);
+    const {id,cmd,entry,index,fields,name,account,avatar,hotkey,login,url,indices,master,mode,height} = message;
     function run() {
       switch (cmd) {
-        case 'generateMaster': return generated(++authMock.generations);
+        case 'passwordGuide':
+          // A guide can be opened by identifier alone. Reject any other data.
+          if (Object.keys(message).sort().join()!=='cmd,guide,id' || !['owasp','itu'].includes(message.guide))
+            throw new Error('Unexpected password guide request');
+          authMock.guides.push(message.guide);
+          return null;
         case 'resize': authMock.resizes.push({mode,height});return null;
         case 'deviceStatus': return {available:true,enabled};
         case 'enableDevice': enabled=true;return null;
@@ -60,7 +65,6 @@
         case 'importCsv':window.indices=indices;return state();
         case 'create':
           authMock.creates++;
-          authMock.usedGenerated = master === generated(authMock.generations);
           authMock.masterLength = Array.from(master).length;
           for(const k of Object.keys(values)) delete values[k];
           exists=auth=true;return state();
@@ -88,12 +92,6 @@
     }
     const data=run();
     const reply=()=>window.receive({id,ok:true,data});
-    if(cmd==='generateMaster' && authMock.holdGeneration) {
-      authMock.holdGeneration=false;
-      window.releaseGeneration=()=>{
-        delete window.releaseGeneration;
-        reply();
-      };
-    } else setTimeout(reply, cmd==='sync'?250:25);
+    setTimeout(reply, cmd==='sync'?250:25);
   }};
 })();

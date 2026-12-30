@@ -7,7 +7,7 @@ use windows_sys::{
         System::{DataExchange::*, Memory::*, RemoteDesktop::*},
         UI::{
             Input::KeyboardAndMouse::*,
-            Shell::{DefSubclassProc, SetWindowSubclass},
+            Shell::{DefSubclassProc, SetWindowSubclass, ShellExecuteW},
             WindowsAndMessaging::*,
         },
     },
@@ -81,6 +81,22 @@ pub fn report(message: &str) {
 
 pub fn active(window: &Window) -> bool {
     unsafe { GetForegroundWindow() == window.hwnd() as HWND }
+}
+
+pub fn open_guide(window: &Window, url: &'static str) -> bool {
+    let url = url.encode_utf16().chain([0]).collect::<Vec<_>>();
+    // Invoke the registered HTTPS handler directly, without a command line.
+    let result = unsafe {
+        ShellExecuteW(
+            window.hwnd() as HWND,
+            w!("open"),
+            url.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    result as isize > 32
 }
 
 /// Never derive an insertion target from whichever app happens to be active

@@ -1,5 +1,7 @@
 // Run from the repository root with playwright, gifenc, pngjs and qrcode.
 // All accounts below and in fixture.js are fictitious. No network is used.
+// node tests/ui/demos.cjs [--en | --lang=en] [--master-only]
+// Without a language flag only the original Russian media are generated.
 const {chromium} = require('playwright');
 const {GIFEncoder, quantize, applyPalette} = require('gifenc');
 const {PNG} = require('pngjs');
@@ -7,6 +9,25 @@ const qr = require('qrcode');
 const fs = require('node:fs');
 const {pathToFileURL} = require('node:url');
 const path = require('node:path');
+const translateDemo = require('./demo-en.cjs');
+const en = process.argv.includes('--en') || process.argv.includes('--lang=en');
+const asset = (name,extension) => path.join('docs',name+(en?'-en':'')+'.'+extension);
+async function screenshot(page,options) {
+ if(en){
+   // Check both the source UI and the outer stage of each frame. Also check
+   // input values and placeholders, which are missing from innerText.
+   const misses=await page.evaluate(()=>{
+     const strings=document.body.innerText.split('\n');
+     for(const el of document.querySelectorAll('input,textarea,[title],[aria-label],[alt],[placeholder]')){
+       if(!el.getClientRects().length || getComputedStyle(el).visibility!=='visible')continue;
+       strings.push(el.value,el.placeholder,el.title,el.getAttribute('aria-label'),el.getAttribute('alt'));
+     }
+     return Array.from(new Set(strings.filter(s=>/\p{Script=Cyrillic}/u.test(s))));
+   });
+   if(misses.length)throw new Error('Untranslated demo content: '+JSON.stringify(misses));
+ }
+ return page.screenshot(options);
+}
 const demo = 'velin:1:192.0.2.1:ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 function demoCode(text) {
  const matrix = qr.create(text).modules;
@@ -29,10 +50,11 @@ const bg = `
 `;
 const delay = ms => new Promise(resolve=>setTimeout(resolve,ms));
 (async()=>{
- const browser=await chromium.launch({channel:'chromium',headless:true});
+ const browser=await chromium.launch({channel:'chromium',headless:true,timeout:120000});
  try {
  const app = async (mode,width,height)=>{
-   const p=await browser.newPage({viewport:{width,height},reducedMotion:'reduce'});
+   const p=await browser.newPage({viewport:{width,height},reducedMotion:'reduce',locale:en?'en-US':'ru-RU'});
+   p.setDefaultTimeout(60000);
    await p.addInitScript({path:path.resolve(__dirname,'fixture.js')});
    await p.addInitScript(({pixels,demo,unlock})=>{
      window.scan=demo;
@@ -57,6 +79,7 @@ const delay = ms => new Promise(resolve=>setTimeout(resolve,ms));
    },{pixels,demo,unlock});
    await p.goto(pathToFileURL(path.resolve('ui/index.html')).href+'#'+mode);
    await delay(350);
+   if(en)await p.evaluate(translateDemo);
    return p;
  };
  const act=(p,a)=>p.locator('[data-act="'+a+'"]').first().click();
@@ -74,16 +97,54 @@ const delay = ms => new Promise(resolve=>setTimeout(resolve,ms));
    const gif=GIFEncoder();
    return {
      async frame(ms){
-       const {data,width,height}=PNG.sync.read(await stage.screenshot());
+       const {data,width,height}=PNG.sync.read(await screenshot(stage));
        const palette=quantize(data,256,{format:'rgb565'});
        gif.writeFrame(applyPalette(data,palette),width,height,{palette,delay:ms});
      },
      finish(){
        gif.finish();
-       fs.writeFileSync('docs/'+name+'.gif',gif.bytes());
+       fs.writeFileSync(asset(name,'gif'),gif.bytes());
      }
    };
  }
+ // Pass --master-only to update just the create-vault walkthrough.
+ const create=await app('new',438,800);
+ const toggle=create.locator('#password-advice-toggle');
+ await toggle.click();
+ await delay(260);
+ const height=await create.locator('.auth').evaluate(el=>Math.ceil(el.getBoundingClientRect().height));
+ await toggle.click();
+ await create.setViewportSize({width:438,height});
+ const master=film(create,'master');
+ const pause=async ms=>{
+   await create.mouse.move(8,8);
+   await create.evaluate(()=>document.activeElement.blur());
+   await delay(260);
+   const fits=await create.locator('#app').evaluate(el=>el.scrollHeight<=el.clientHeight&&el.scrollWidth<=el.clientWidth);
+   if(!fits)throw new Error('Vault setup would be cropped in master.gif');
+   await master.frame(ms);
+ };
+ await pause(1500);
+ await toggle.click();
+ await pause(1400);
+ await act(create,'eye');
+ await create.fill('#master',en?'aaa1234':'ааа1234');
+ await pause(1750);
+ const example=en?'Mint!Lark?Rose7':'Мост!Лиса?Роза7';
+ for(const n of [4,9,14,15]){
+   await create.fill('#master',example.slice(0,n));
+   await pause(n===15?1850:240);
+ }
+ await act(create,'eye');
+ await toggle.click();
+ await pause(900);
+ for(const n of [4,9,14,15]){
+   await create.fill('#confirm',example.slice(0,n));
+   await pause(n===15?1950:220);
+ }
+ master.finish();
+ await create.close();
+ if(process.argv.includes('--master-only'))return;
  const home=await app('normal',980,690);
  const hero=await layout(1560,540,`
    <style>.copy{left:6%;width:48%} .title{display:flex;align-items:center;font-size:119px;font-weight:650;letter-spacing:-6px;gap:23px;margin-left:-7px}
@@ -95,40 +156,15 @@ const delay = ms => new Promise(resolve=>setTimeout(resolve,ms));
    <img id="desktop" class="panel">
    `);
  await setImage(hero,'#icon',fs.readFileSync('assets/icon.png'));
- await setImage(hero,'#desktop',await home.screenshot());
- await hero.screenshot({path:'docs/banner.png'});
- await hero.locator('h1').evaluate(el=>el.innerHTML='Your passwords<br><em>on your devices</em>');
- await hero.screenshot({path:'docs/banner-en.png'});
- await home.screenshot({path:'docs/vault.png'});
- const create=await app('new',438,640);
- const height=await create.locator('.auth').evaluate(el=>Math.ceil(el.getBoundingClientRect().height));
- await create.setViewportSize({width:438,height});
- const master=film(create,'master');
- const pause=async ms=>{
-   await create.mouse.move(8,8);
-   await create.evaluate(()=>document.activeElement.blur());
-   await delay(240);
-   await master.frame(ms);
- };
- await pause(1800);
- await act(create,'eye');
- await create.locator('[data-act=eye]').nth(1).click();
- await pause(1500);
- const edited=(await create.inputValue('#master')).slice(0,-1)+'X';
- await create.fill('#master',edited);
- await pause(1800);
- await create.fill('#confirm',edited);
- await pause(1700);
- await act(create,'generateMaster');
- await pause(1350);
- await act(create,'eye');
- await pause(2150);
- await create.check('#recorded');
- await pause(1600);
- master.finish();
- await create.close();
+ const vault=await screenshot(home);
+ await setImage(hero,'#desktop',vault);
+ if(en)await hero.locator('h1').evaluate(el=>el.innerHTML='Your passwords<br><em>on your devices</em>');
+ await screenshot(hero,{path:asset('banner','png')});
+ fs.writeFileSync(asset('vault','png'),vault);
+ await hero.close();
  const pc=await app('locked',438,620);
- const mobile=await app('android-client',382,740);
+ const approvalHeight=en?854:740;
+ const mobile=await app('android-client',382,approvalHeight);
  await act(pc,'beginPhone');
  await pc.waitForSelector('#phone-code canvas');
  await mobile.waitForSelector('#sync:enabled');
@@ -136,11 +172,11 @@ const delay = ms => new Promise(resolve=>setTimeout(resolve,ms));
  await act(mobile,'enableDevice');
  await mobile.waitForSelector('[data-act=approveDesktop]');
  await mobile.hover('[data-act=approveDesktop]');
- const approval=await layout(930,782,`<img id="pc" class="panel" style="left:36px;top:80px">
+ const approval=await layout(930,approvalHeight+42,`<img id="pc" class="panel" style="left:36px;top:${(approvalHeight-580)/2}px">
    <img id="mobile" class="panel" style="right:36px;top:20px;border-radius:28px">`);
- await setImage(approval,'#pc',await pc.screenshot());
- await setImage(approval,'#mobile',await mobile.screenshot());
- await approval.screenshot({path:'docs/approval.png'});
+ await setImage(approval,'#pc',await screenshot(pc));
+ await setImage(approval,'#mobile',await screenshot(mobile));
+ await screenshot(approval,{path:asset('approval','png')});
  await Promise.all([pc.close(), mobile.close(), approval.close()]);
  const english={
    'Быстрая вставка':'Quick fill',
@@ -153,7 +189,7 @@ const delay = ms => new Promise(resolve=>setTimeout(resolve,ms));
    'Перейдите к паролю.':'Select the password.',
    'Вставьте<br><em>пароль</em>':'Fill in the<br><em>password</em>',
    'Проверьте окно получателя. Velin введёт только выбранное значение.':'Check the destination. Velin types only the field you selected.',
-   'Импорт из CSV':'CSV import',
+   'Импорт из CSV':'Import passwords from CSV',
    'Откройте CSV':'Open a CSV',
    'Экспортируйте файл из браузера и выберите его в Velin.':'Export passwords from your browser and open the file in Velin.',
    'Проверьте список':'Review the list',
@@ -165,20 +201,19 @@ const delay = ms => new Promise(resolve=>setTimeout(resolve,ms));
    'Сохраните выбор':'Import',
    'Проверьте импорт и удалите открытый CSV.':'Verify the imported entries and delete the plaintext CSV.'
  };
- for (const suffix of ['', '-en']) {
- const tr=s=>suffix?english[s]:s;
+ const tr=s=>en?english[s]:s;
  const quick=await app('quick',480,510);
  const stage=await layout(980,570,`<img class="panel" style="right:4%;top:29px;">
   <div class="copy"><div class="label">Быстрая вставка</div><h1></h1><p></p></div>`);
  await stage.locator('.label').evaluate((el,t)=>el.textContent=t,tr('Быстрая вставка'));
- const flow=film(stage,'quick'+suffix);
+ const flow=film(stage,'quick');
  const shot=async(title,note,duration)=>{
    await delay(150);
    await stage.evaluate(({title,note})=>{
      document.querySelector('h1').innerHTML=title;
      document.querySelector('p').textContent=note;
    },{title:tr(title),note:tr(note)});
-   await setImage(stage,'img',await quick.screenshot());
+   await setImage(stage,'img',await screenshot(quick));
    await flow.frame(duration);
  };
  await shot('Откройте<br>Velin','Сначала поставьте курсор в нужное поле.',1800);
@@ -194,14 +229,17 @@ const delay = ms => new Promise(resolve=>setTimeout(resolve,ms));
  flow.finish();
  await quick.close();
  await stage.close();
- }
- const sync=await layout(980,722,`<img id="host" class="panel" style="left:19px;top:17px;width:542px"><img id="phone" class="panel" style="right:23px;top:17px;width:360px;border-radius:32px">`);
- const phone=await app('android-new',360,686);
+ // Fit both Settings and the vault itself instead of cropping the desktop
+ // to the middle of the window after pairing completes.
+ const pairHeight=en?778:686;
+ if(en)await home.setViewportSize({width:542,height:pairHeight});
+ const sync=await layout(980,pairHeight+36,`<img id="host" class="panel" style="left:19px;top:17px;width:542px"><img id="phone" class="panel" style="right:23px;top:17px;width:360px;border-radius:32px">`);
+ const phone=await app('android-new',360,pairHeight);
  const pairing=film(sync,'pair');
  const snap=async ms=>{
    await delay(340);
-   await setImage(sync,'#host',await home.screenshot({clip:{x:219,y:2,width:542,height:686}}));
-   await setImage(sync,'#phone',await phone.screenshot());
+   await setImage(sync,'#host',await screenshot(home,en?{}:{clip:{x:219,y:2,width:542,height:686}}));
+   await setImage(sync,'#phone',await screenshot(phone));
    await pairing.frame(ms);
  };
  await act(home,'settings');await snap(1400);
@@ -213,33 +251,35 @@ const delay = ms => new Promise(resolve=>setTimeout(resolve,ms));
  }
  await phone.click('#auth button[type=submit]');
  await home.keyboard.press('Escape');
+ if(en){
+   await phone.mouse.move(0,0);
+   await home.locator('.service').first().click();
+ }
  await snap(1900);
  pairing.finish();
- for (const suffix of ['', '-en']) {
- const tr=s=>suffix?english[s]:s;
- const home=await app('normal',980,690);
+ await Promise.all([home.close(),phone.close(),sync.close()]);
+ const importer=await app('normal',980,690);
  const csv=await layout(980,695,`<img class="panel" style="right:17px;top:15px;width:577px;">
   <div class="copy" style="width:294px;left:4.7%"><div class="label">Импорт из CSV</div><h1 style="font-size:39px"></h1><p></p></div>`);
  await csv.locator('.label').evaluate((el,t)=>el.textContent=t,tr('Импорт из CSV'));
- const imp=film(csv,'import'+suffix);
+ const imp=film(csv,'import');
  const record=async(title,note,ms)=>{
    await delay(280);
    await csv.locator('h1').evaluate((el,t)=>el.textContent=t,tr(title));
    await csv.locator('p').evaluate((el,t)=>el.textContent=t,tr(note));
-   await setImage(csv,'img',await home.screenshot({clip:{x:190,y:12,width:600,height:666}}));
+   await setImage(csv,'img',await screenshot(importer,{clip:{x:190,y:12,width:600,height:666}}));
    await imp.frame(ms);
  };
- await act(home,'settings');await act(home,'import');
+ await act(importer,'settings');await act(importer,'import');
  await record('Откройте CSV','Экспортируйте файл из браузера и выберите его в Velin.',1900);
- await home.setInputFiles('#csv-file',{name:'example.csv',mimeType:'text/csv',buffer:Buffer.from('fixture')});
- await home.waitForSelector('.csv-row');
+ await importer.setInputFiles('#csv-file',{name:'example.csv',mimeType:'text/csv',buffer:Buffer.from('fixture')});
+ await importer.waitForSelector('.csv-row');
  await record('Проверьте список','Совпадения отмечены. Пароли в списке скрыты.',1500);
- await home.click('#preview .all');await record('Можно сразу всё','Одна отметка выбирает все новые записи.',1400);
- await home.click('[data-row="3"]');await record('Или только нужное','Снимите отметку с лишней записи.',1500);
- await home.hover('#preview .primary');await record('Сохраните выбор','Проверьте импорт и удалите открытый CSV.',2100);
+ await importer.click('#preview .all');await record('Можно сразу всё','Одна отметка выбирает все новые записи.',1400);
+ await importer.click('[data-row="3"]');await record('Или только нужное','Снимите отметку с лишней записи.',1500);
+ await importer.hover('#preview .primary');await record('Сохраните выбор','Проверьте импорт и удалите открытый CSV.',2100);
  imp.finish();
- await home.close();
+ await importer.close();
  await csv.close();
- }
  } finally {await browser.close();}
 })();

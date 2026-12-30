@@ -145,6 +145,10 @@ impl App {
         }
         match command {
             "platform" => self.answer(id, Ok(self.shortcut.platform(compact))),
+            "passwordGuide" => self.answer(
+                id,
+                bridge::password_guide(&request.0, |url| platform::open_guide(&self.window, url)),
+            ),
             "hotkey" => {
                 let result = self
                     .shortcut

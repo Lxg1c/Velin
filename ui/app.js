@@ -333,10 +333,12 @@ function tool(action, glyph, hint, extra = '') {
 function kbd(hotkey) {
   return hotkey.split('+').map(part => `<kbd>${escapeText(part)}</kbd>`).join('');
 }
-function secretInput(id, label, autocomplete = 'new-password') {
+function secretInput(id, label, autocomplete = 'new-password', placeholder = '', status = '') {
   const name = label.toLowerCase();
-  return `<div class="textbox"><label for="${id}">${label}</label>
-    <div class="input-row"><input required type="password" id="${id}" autocomplete="${autocomplete}" spellcheck="false" autocapitalize="off">
+  const caption = `<label for="${id}">${label}</label>`;
+  return `<div class="textbox">
+    ${status ? `<div class="input-caption">${caption}${status}</div>` : caption}
+    <div class="input-row"><input required type="password" id="${id}" placeholder="${escapeText(placeholder)}" autocomplete="${autocomplete}" spellcheck="false" autocapitalize="off">
     ${tool('eye', 'show', 'Показать ' + name, `aria-controls="${id}" data-subject="${escapeText(name)}"`)}</div></div>`;
 }
 function cloudInputs() {
@@ -400,12 +402,10 @@ function render() {
   resizeWindow(device.quick ? 'quick' : 'main');
 }
 
-function meter(isMaster = false) {
+function meter() {
   return `<div class="advice" aria-live="polite">
-    <div class="strength" ${isMaster ? 'id="strength"' : ''}>
-      <i></i><i></i><i></i><i></i><span></span>
-    </div>
-    <small ${isMaster ? 'id="strength-tip"' : ''}></small>
+    <div class="strength"><i></i><i></i><i></i><i></i><span></span></div>
+    <small></small>
   </div>`;
 }
 
@@ -437,19 +437,68 @@ function advise(area, value) {
 
 function masterSetup() {
   return `<div class="master-setup">
-    ${secretInput('master', 'Мастер-пароль')}
-    ${meter(true)}
-    ${secretInput('confirm', 'Подтверждение пароля')}
-    <div class="master-tools">
-      <button type="button" class="soft generate-master" data-act="generateMaster" aria-controls="master confirm">${icon('dice')} Сгенерировать</button>
-      <span id="match" role="status"></span>
-    </div>
+    ${secretInput('master', 'Мастер-пароль', 'new-password', 'Введите мастер-пароль', '<span id="master-count"></span>')}
+    ${secretInput('confirm', 'Подтверждение пароля', 'new-password', 'Повторите пароль', '<span id="match" role="status"></span>')}
   </div>
-  <label class="sensitive recorded">
-    <input id="recorded" required type="checkbox" disabled>
-    <span>Я сохранил мастер-пароль</span>
-  </label>
-  <div class="master-note" hidden>${icon('lock')} Сохраните пароль в надёжном месте.</div>`;
+  <section class="password-tips" aria-labelledby="password-advice-toggle">
+    <button type="button" id="password-advice-toggle" aria-expanded="false" aria-controls="password-advice">
+      Рекомендации по выбору пароля ${icon('next')}
+    </button>
+    <div id="password-advice" hidden>
+      <p id="advice-intro">Это только рекомендации. Подойдёт любой непустой пароль, даже если вы пропустите один пункт или все сразу.</p>
+      <ul aria-live="polite">
+        <li data-state="idle">От 15 символов</li>
+        <li data-state="idle">Без повторов вроде «ааа»</li>
+        <li data-state="idle">Без сочетаний вроде «1234» или «qwerty»</li>
+      </ul>
+      <p>Составьте уникальную фразу из случайных слов. Заглавные буквы, цифры и спецсимволы необязательны.</p>
+      <div class="guide-links" role="group" aria-label="Источники на английском">
+        <button type="button" data-act="passwordGuide" data-guide="owasp" aria-label="OWASP ASVS, раздел 6.2. Открыть в браузере">OWASP ASVS § 6.2</button>
+        <button type="button" data-act="passwordGuide" data-guide="itu" aria-label="ITU-T X.1283, раздел 6.3. Открыть PDF в браузере">ITU-T X.1283 § 6.3</button>
+      </div>
+    </div>
+  </section>
+  <div class="master-note" id="master-note">${icon('alert')}
+    <p><strong>Сохраните мастер-пароль.</strong> Он нужен для входа на других устройствах. Изменить или восстановить его нельзя.</p>
+  </div>`;
+}
+
+// Local guidance only. Never send any part of the password to the linked sites.
+const characterCount = new Intl.PluralRules('ru');
+const characterUnits = { one: 'символ', few: 'символа', many: 'символов', other: 'символов' };
+const commonRuns = new Set();
+for (const row of ['0123456789', 'abcdefghijklmnopqrstuvwxyz', 'абвгдеёжзийклмнопрстуфхцчшщъыьэюя',
+  'qwertyuiop', 'asdfghjkl', 'zxcvbnm', 'йцукенгшщзхъ', 'фывапролджэ', 'ячсмитьбю']) {
+  for (let i = 0; i + 4 <= row.length; i++) {
+    const run = row.slice(i, i + 4);
+    commonRuns.add(run);
+    commonRuns.add([...run].reverse().join(''));
+  }
+}
+
+function updatePasswordAdvice(form) {
+  const value = $('#master', form).value;
+  const length = Array.from(value).length;
+  $('#master-count', form).textContent = length ? length + ' ' + characterUnits[characterCount.select(length)] : '';
+  const lower = value.toLowerCase();
+  let sequence = false;
+  for (let i = 0; i + 4 <= lower.length; i++) {
+    if (commonRuns.has(lower.slice(i, i + 4))) {
+      sequence = true;
+      break;
+    }
+  }
+  const checks = [length >= 15, !/(.)\1\1/u.test(value), !sequence];
+  const empty = !value.trim();
+  $$('#password-advice li', form).forEach((row, i) => {
+    const state = empty ? 'idle' : checks[i] ? 'pass' : 'fail';
+    if (row.dataset.state === state) return;
+    row.dataset.state = state;
+    $('svg', row)?.remove();
+    if (!empty) row.insertAdjacentHTML('afterbegin', icon(checks[i] ? 'check' : 'close'));
+    const status = { idle: '', pass: ' — выполнено', fail: ' — не выполнено' };
+    row.setAttribute('aria-label', row.textContent + status[state]);
+  });
 }
 
 function comparePasswords(form) {
@@ -467,44 +516,22 @@ function comparePasswords(form) {
   $('.error', form).textContent = '';
 }
 
-function setMasterMode(form, generated) {
-  form.dataset.source = generated ? 'generated' : 'manual';
-  const recorded = $('#recorded', form);
-  $('.recorded', form).hidden = !generated;
-  $('.master-note', form).hidden = generated;
-  recorded.required = generated;
-  recorded.checked = false;
-  recorded.disabled = true;
-  comparePasswords(form);
-  advise($('.advice', form), $('#master', form).value);
-}
-
-async function generateMaster(button) {
-  const form = button.closest('form');
-  const input = $('#master', form);
+function setupPasswordFields(form, input) {
   const confirm = $('#confirm', form);
-  const initial = !form.dataset.source;
-  button.disabled = true;
-  form.dataset.pending = 'true';
-  try {
-    const value = await request('generateMaster');
-    // Typing in either field cancels a pending suggestion.
-    if (!form.isConnected || form.dataset.pending !== 'true') return;
-    for (const field of [input, confirm]) {
-      if (field.type !== 'password') toggleEye($('[data-act=eye]', field.closest('.input-row')));
-      field.value = value;
-    }
-    setMasterMode(form, true);
-    if (initial && device.os !== 'android' && document.activeElement === input) input.select();
-  } catch (error) {
-    if (form.isConnected && form.dataset.pending === 'true') {
-      if (!input.value) setMasterMode(form, false);
-      handleError(error);
-    }
-  } finally {
-    button.disabled = false;
-    delete form.dataset.pending;
-  }
+  const toggle = $('#password-advice-toggle', form);
+  const advice = $('#password-advice', form);
+  input.setAttribute('aria-describedby', 'advice-intro master-note');
+  confirm.setAttribute('aria-describedby', 'match');
+  toggle.onclick = () => {
+    advice.hidden = !advice.hidden;
+    toggle.setAttribute('aria-expanded', String(!advice.hidden));
+  };
+  input.oninput = () => {
+    input.removeAttribute('aria-invalid');
+    updatePasswordAdvice(form);
+    comparePasswords(form);
+  };
+  confirm.oninput = () => comparePasswords(form);
 }
 
 function auth(join = '') {
@@ -515,11 +542,10 @@ function auth(join = '') {
   const title = creating ? 'Создайте хранилище' : lan ? 'Подключение по Wi-Fi' : join ? 'Подключить WebDAV' : 'Хранилище закрыто';
   app.innerHTML = `<section class="auth${creating ? ' setup' : ''}">
     ${device.quick ? tool('hide', 'close', 'Закрыть') : ''}
-    ${brand}
-    <h1>${title}</h1>
-    <p>${creating ? 'Покажите и запишите пароль или введите свой в оба поля. Сбросить пароль нельзя.'
-      : lan ? lanHelp : join ? 'Укажите адрес существующего файла и введите его мастер-пароль.'
-      : device.quick ? 'Введите мастер-пароль для быстрой вставки.' : 'Введите мастер-пароль для доступа к записям.'}</p>
+    ${creating ? `<h1 class="setup-heading">${logo}${title}</h1>` : `${brand}
+      <h1>${title}</h1>
+      <p>${lan ? lanHelp : join ? 'Укажите адрес существующего файла и введите его мастер-пароль.'
+        : device.quick ? 'Введите мастер-пароль для быстрой вставки.' : 'Введите мастер-пароль для доступа к записям.'}</p>`}
     <form id="auth" autocomplete="off">
       ${lan && android ? `<button class="soft" type="button" data-act="scanQr">${icon('qr')} Сканировать QR-код</button>` : ''}
       ${lan ? lanInputs() : join ? cloudInputs() : ''}
@@ -538,37 +564,23 @@ function auth(join = '') {
     </section>`;
   const form = $('#auth');
   const input = $('#master');
-  if (creating) {
-    const confirm = $('#confirm', form);
-    input.setAttribute('aria-describedby', 'strength strength-tip');
-    confirm.setAttribute('aria-describedby', 'match');
-    input.oninput = confirm.oninput = event => {
-      delete form.dataset.pending;
-      if (!form.dataset.source || (event.target === input && form.dataset.source === 'generated')) {
-        setMasterMode(form, false);
-      } else {
-        comparePasswords(form);
-        if (event.target === input) advise($('.advice', form), input.value);
-      }
-    };
-    generateMaster($('[data-act=generateMaster]', form));
-  }
+  if (creating) setupPasswordFields(form, input);
   focusInput(lan ? '#address' : join ? '#url' : '#master');
   resizeWindow('auth');
   form.onsubmit = event => {
     event.preventDefault();
     const master = input.value;
     if (creating) {
-      if (form.dataset.pending === 'true') return;
+      if (!master.trim()) {
+        input.setAttribute('aria-invalid', 'true');
+        input.focus();
+        return handleError('Введите мастер-пароль. Одних пробелов недостаточно.');
+      }
       const confirm = $('#confirm', form);
       if (master !== confirm.value) {
         confirm.setAttribute('aria-invalid', 'true');
         confirm.focus();
         return handleError('Исправьте подтверждение пароля.');
-      }
-      if (form.dataset.source === 'generated') {
-        if ($('#recorded').disabled || !$('#recorded').checked)
-          return handleError('Покажите пароль и сохраните его перед созданием хранилища.');
       }
     }
     const args = lan ? { ...lanArgs(), master } : join ? { ...cloudArgs(), master } : { master };
@@ -602,9 +614,6 @@ function toggleEye(button) {
   const input = $('input', button.closest('.input-row'));
   const hidden = input.type === 'password';
   input.type = hidden ? 'text' : 'password';
-  if (hidden && input.form?.dataset.source === 'generated' && input.value === $('#master', input.form).value) {
-    $('#recorded', input.form).disabled = false;
-  }
   button.innerHTML = icon(hidden ? 'hide' : 'show');
   const verb = hidden ? 'Скрыть' : 'Показать';
   button.title = button.dataset.subject ? verb + ' ' + button.dataset.subject : verb;
@@ -1500,7 +1509,7 @@ async function act(button) {
     case 'joinLan': return auth('joinLan');
     case 'scanQr': return scanQr(button);
     case 'create': return auth();
-    case 'generateMaster': return generateMaster(button);
+    case 'passwordGuide': return request('passwordGuide', { guide: button.dataset.guide });
     case 'enableDevice':
     case 'disableDevice':
     case 'unlockDevice':

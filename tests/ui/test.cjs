@@ -36,21 +36,6 @@ const assert = require('node:assert/strict');
   assert.equal(await confirmation.isVisible(),true);
   assert.equal(await confirmation.evaluate(el=>el.required),true);
  };
- const generated=async(previous='')=>{
-  await page.waitForFunction(old=>{
-   const input=document.querySelector('#master');
-   return input?.value.length===24 && input.value!==old;
-  },previous);
-  const value=await master.inputValue();
-  await assertPair(value,value);
-  assert.equal(await master.getAttribute('type'),'password');
-  assert.equal(await confirmation.getAttribute('type'),'password');
-  const confirmBox=await confirmation.boundingBox();
-  const generateBox=await page.locator('[data-act=generateMaster]').boundingBox();
-  assert.ok(generateBox.y >= confirmBox.y+confirmBox.height);
-  assert.equal(await page.isChecked('#recorded'),false);
-  return value;
- };
  const resized=async(mode,after=0)=>{
   await page.waitForFunction(({mode,after})=>window.authMock.resizes.slice(after)
    .some(event=>event.mode===mode && Number.isFinite(event.height) && event.height>0),{mode,after});
@@ -59,89 +44,109 @@ const assert = require('node:assert/strict');
   await master.waitFor();
   assert.equal(await master.inputValue(),'');
   assert.equal(await master.getAttribute('type'),'password');
-  assert.equal(await page.locator('#confirm,#strength,#strength-tip,#recorded,[data-act=generateMaster]').count(),0);
+  assert.equal(await page.locator('#confirm,#master-count,#password-advice-toggle,#password-advice').count(),0);
  };
- const strength=async()=>page.locator('#strength').evaluate(el=>el.outerHTML);
+ const toggle=page.locator('#password-advice-toggle');
+ const advice=page.locator('#password-advice');
+ const count=async()=>{
+  const text=(await page.textContent('#master-count')).trim();
+  return text?Number(text.match(/\d+/)?.[0]):0;
+ };
+ const match=async()=>page.locator('#match, .match').innerText();
+ const checkAdvice=async expanded=>{
+  assert.equal(await toggle.getAttribute('aria-expanded'),String(expanded));
+  assert.equal(await advice.evaluate(el=>el.inert || el.hidden),!expanded);
+ };
+ const freshPair=async()=>{
+  await assertPair('','');
+  assert.equal(await master.evaluate(el=>el.required),true);
+  assert.equal(await master.getAttribute('type'),'password');
+  assert.equal(await confirmation.getAttribute('type'),'password');
+  assert.equal(await page.locator('#auth input[type=checkbox],#auth [data-act=generateMaster]').count(),0);
+  assert.equal(await count(),0);
+  await checkAdvice(false);
+ };
+ const states=()=>advice.locator('li').evaluateAll(rows=>rows.map(el=>el.dataset.state));
+ const submitForm=()=>page.locator('#auth').evaluate(form=>form.requestSubmit());
 
- // Generated credentials must be reviewed and acknowledged before creation.
- await open('new');
- const first=await generated();
+ // The two empty inputs are required. The optional tips never gate creation.
+ await open('new',438,760);
+ await freshPair();
  await checkJoinButtons();
  await resized('auth');
- assert.equal((await authStats()).generations,1);
- await page.locator('#auth').evaluate(form=>form.requestSubmit());
+ await submitForm();
  assert.equal((await authStats()).creates,0);
+ const initialHeight=(await authStats()).resizes.at(-1).height;
+ await toggle.click();
+ await checkAdvice(true);
+ await page.waitForFunction(h=>window.authMock.resizes.at(-1).height>h,initialHeight);
+ assert.deepEqual(await states(),['idle','idle','idle']);
+ const fourteen='Мост!Лиса?Роза';
+ assert.equal(fourteen.length,14);
+ for(const [text,expected] of [
+  [fourteen,['fail','pass','pass']],
+  [fourteen+'7',['pass','pass','pass']],
+  [fourteen+'🦉',['pass','pass','pass']],
+  [fourteen+'ааа',['pass','fail','pass']],
+  [fourteen+'1234',['pass','pass','fail']],
+  [fourteen+'qwerty',['pass','pass','fail']],
+  ['ааа1234',['fail','fail','fail']],
+  ['', ['idle','idle','idle']]
+ ]){
+  await master.fill(text);
+  assert.equal(await count(),Array.from(text).length);
+  assert.deepEqual(await states(),expected,text);
+ }
+ await master.fill(fourteen);
+ await submitForm();
+ assert.equal((await authStats()).creates,0);
+ await confirmation.fill(fourteen);
  await act('eye');
  assert.equal(await master.getAttribute('type'),'text');
- assert.equal(await page.isEnabled('#recorded'),true);
+ assert.equal(await confirmation.getAttribute('type'),'password');
  await confirmationEye.click();
  assert.equal(await confirmation.getAttribute('type'),'text');
- await page.check('#recorded');
- await act('generateMaster');
- const replacement=await generated(first);
- assert.notEqual(replacement,first);
- assert.equal((await authStats()).generations,2);
- await confirmation.fill('x');
- await assertPair(replacement,'x');
- await confirmationEye.click();
- assert.equal(await page.isDisabled('#recorded'),true);
- await confirmationEye.click();
- await confirmation.fill(replacement);
- await assertPair(replacement,replacement);
- assert.equal(await page.isVisible('#recorded'),true);
- assert.equal(await page.isDisabled('#recorded'),true);
- await page.locator('#auth').evaluate(form=>form.requestSubmit());
- assert.equal((await authStats()).creates,0);
- await confirmationEye.click();
- assert.equal(await page.isEnabled('#recorded'),true);
+ await act('eye');
  assert.equal(await master.getAttribute('type'),'password');
- await page.check('#recorded');
- await confirmation.fill('x');
- await authSubmit.click();
- await page.waitForSelector('#auth .error:not(:empty)');
- await assertPair(replacement,'x');
+ assert.equal(await confirmation.getAttribute('type'),'text');
+ await confirmationEye.click();
+ assert.equal(await confirmation.getAttribute('type'),'password');
+ await assertPair(fourteen,fourteen);
+ assert.match(await match(),/^Совпадают$/i);
+ for (const guide of ['owasp','itu']) {
+  await advice.locator('[data-act=passwordGuide][data-guide='+guide+']').click();
+ }
+ assert.deepEqual((await authStats()).guides,['owasp','itu']);
  assert.equal((await authStats()).creates,0);
- await confirmation.fill(replacement);
- await assertPair(replacement,replacement);
- assert.equal(await page.isChecked('#recorded'),true);
+ await toggle.click();
+ await checkAdvice(false);
+ await page.waitForFunction(h=>window.authMock.resizes.at(-1).height===h,initialHeight);
+ await assertPair(fourteen,fourteen);
+ await master.fill('ааа1234');
+ await confirmation.fill('ааа1234');
+ await toggle.click();
+ await checkAdvice(true);
+ await assertPair('ааа1234','ааа1234');
+ assert.deepEqual(await states(),['fail','fail','fail']);
  await authSubmit.click();
  await page.waitForSelector('#home');
  await resized('main');
  assert.equal((await authStats()).creates,1);
- assert.equal((await authStats()).usedGenerated,true);
+ assert.equal((await authStats()).masterLength,7);
  await act('lock');
  await noAutofill();
- assert.equal((await authStats()).generations,2);
- console.log('generated master, reveal, acknowledgement reset, creation and resize OK');
-
- // Hold the mock reply until the field is edited. No timer-dependent races.
- for(const field of [master,confirmation]){
-  await open('new-pending');
-  await page.waitForFunction(()=>typeof window.releaseGeneration==='function');
-  await assertPair('','');
-  await field.fill('x');
-  await page.evaluate(()=>window.releaseGeneration());
-  await page.waitForSelector('[data-act=generateMaster]:enabled');
-  await assertPair(field===master?'x':'',field===confirmation?'x':'');
-  await act('generateMaster');
-  const old=await generated();
-  await page.evaluate(()=>{window.authMock.holdGeneration=true;});
-  await act('generateMaster');
-  await page.waitForFunction(()=>typeof window.releaseGeneration==='function');
-  await field.fill('z');
-  await page.evaluate(()=>window.releaseGeneration());
-  await page.waitForSelector('[data-act=generateMaster]:enabled');
-  await assertPair(field===master?'z':old,field===confirmation?'z':old);
- }
- console.log('late initial generation and regeneration preserve either field OK');
+ console.log('blank fields, independent visibility, Unicode length, guides, resize and non-blocking advice OK');
 
  // Enter the confirmation first, then fix only the master after a mismatch.
  await open('new');
- const proposed=await generated();
+ await freshPair();
  await confirmation.fill('a');
- await assertPair(proposed,'a');
+ await assertPair('','a');
+ await submitForm();
+ assert.equal((await authStats()).creates,0);
  await master.fill('b');
  await assertPair('b','a');
+ assert.match(await match(),/^Не совпадают$/i);
  await authSubmit.click();
  await page.waitForSelector('#auth .error:not(:empty)');
  await assertPair('b','a');
@@ -151,63 +156,64 @@ const assert = require('node:assert/strict');
  await master.fill('a');
  await assertPair('a','a');
  assert.equal(await confirmation.getAttribute('aria-invalid'),null);
+ assert.match(await match(),/^Совпадают$/i);
  await authSubmit.click();
  await page.waitForSelector('#home');
  assert.equal((await authStats()).masterLength,1);
  console.log('confirmation-first editing, mismatch and independent master correction OK');
 
- // Changing routes must discard the previous value, including hidden fields.
+ // Routes discard both fields, the reveal state and the previous advice state.
  await open('locked');
  await noAutofill();
- assert.equal((await authStats()).generations,0);
  await open('new');
- const initial=await generated();
  await resized('auth');
- const beforeJoin=(await authStats()).resizes.length;
- await act('join');
- await resized('auth',beforeJoin);
- await noAutofill();
- assert.equal((await authStats()).generations,1);
- await act('create');
- await generated(initial);
- await master.fill('manual-fixture');
- await page.fill('#confirm','manual-fixture');
- await act('joinLan');
- await noAutofill();
- assert.equal((await authStats()).generations,2);
- await act('create');
- const refreshed=await generated();
- assert.notEqual(refreshed,'manual-fixture');
- assert.equal((await authStats()).generations,3);
- console.log('unlock and joins start empty, no stale generated or manual fields OK');
-
- // Advice changes with strength, but even a one-character choice remains valid.
- await master.fill('x');
- await assertPair('x',refreshed);
- assert.equal(await page.isVisible('#recorded'),false);
- await page.waitForSelector('#strength-tip');
- assert.match(await page.textContent('#strength-tip'),/16/);
- const weak=await strength();
- for(const guessable of ['abcdefghabcdefgh','0123456789012345','qwertyuiopasdfgh']){
-  await master.fill(guessable);
-  assert.equal(await strength(),weak);
+ for(const route of ['join','joinLan']){
+  await freshPair();
+  await master.fill('manual-fixture');
+  await confirmation.fill('manual-fixture');
+  await act('eye');
+  await toggle.click();
+  const beforeJoin=(await authStats()).resizes.length;
+  await act(route);
+  await resized('auth',beforeJoin);
+  await noAutofill();
+  await master.fill('join-fixture');
+  await act('create');
  }
- await master.fill('Chalk7!red-Brick5?shore');
- assert.notEqual(await strength(),weak);
+ await freshPair();
+ console.log('unlock, WebDAV, Wi-Fi and return to setup always start empty OK');
+
+ // Whitespace alone is empty. Leading and trailing spaces in a passphrase count.
+ await master.fill('   ');
+ await confirmation.fill('   ');
+ await authSubmit.click();
+ await page.waitForSelector('#auth .error:not(:empty)');
+ assert.equal((await authStats()).creates,0);
+ assert.equal(await master.getAttribute('aria-invalid'),'true');
+ await master.fill(' x ');
+ await confirmation.fill(' x ');
+ assert.equal(await master.getAttribute('aria-invalid'),null);
+ await authSubmit.click();
+ await page.waitForSelector('#home');
+ assert.equal((await authStats()).masterLength,3);
+ console.log('spaces alone rejected, meaningful spaces preserved OK');
+
+ // Editing only the confirmation clears the mismatch. Even one character works.
+ await open('new');
  await master.fill('x');
- await page.fill('#confirm','y');
+ await assertPair('x','');
+ await confirmation.fill('y');
  await authSubmit.click();
  await page.waitForSelector('#auth .error:not(:empty)');
  assert.equal((await authStats()).creates,0);
  await assertPair('x','y');
- await page.fill('#confirm','x');
+ await confirmation.fill('x');
  await assertPair('x','x');
  await authSubmit.click();
  await page.waitForSelector('#home');
  assert.equal((await authStats()).creates,1);
  assert.equal((await authStats()).masterLength,1);
- assert.equal((await authStats()).usedGenerated,false);
- console.log('manual strength hint, mismatch rejection and 1-character master OK');
+ console.log('mismatch rejection and 1-character master OK');
  await act('add');
  await page.fill('#name','Steam <b>x</b>');
  await page.locator('.field-value').first().fill('test');
@@ -240,32 +246,38 @@ const assert = require('node:assert/strict');
  const touch=await browser.newPage({viewport:{width:320,height:640},hasTouch:true,isMobile:true});
  await touch.addInitScript({path:path.resolve(__dirname,'fixture.js')});
  await touch.goto(pathToFileURL(path.resolve(__dirname,'../../ui/index.html')).href+'#android-new');
- await touch.waitForFunction(()=>document.querySelector('#confirm')?.value?.length===24);
- const dimensions=()=>touch.evaluate(()=>['#master','#confirm','[data-act=generateMaster]','#auth .primary','[data-act=join]'].map(s=>document.querySelector(s).getBoundingClientRect().y));
+ await touch.waitForSelector('#confirm');
+ const dimensions=()=>touch.evaluate(()=>['#master','#confirm','#password-advice-toggle','#auth .primary','[data-act=join]'].map(s=>document.querySelector(s).getBoundingClientRect().y));
  const initialPositions=await dimensions();
  assert.ok(await touch.locator('#app').evaluate(el=>el.scrollHeight<=el.clientHeight&&el.scrollWidth<=el.clientWidth));
- assert.ok(await touch.locator('.setup button,.recorded').evaluateAll(nodes=>nodes.every(el=>el.offsetWidth>=48&&el.offsetHeight>=48)));
- const firstTap=await touch.inputValue('#master');
- await touch.tap('[data-act=generateMaster]');
- await touch.waitForFunction(old=>document.querySelector('#master').value!==old,firstTap);
- const proposedTouch=await touch.inputValue('#master');
- assert.equal(await touch.inputValue('#confirm'),proposedTouch);
+ assert.ok(await touch.locator('.setup [data-act=eye],.setup .primary,.open-existing button').evaluateAll(nodes=>nodes.every(el=>el.offsetWidth>=48&&el.offsetHeight>=48)));
+ const proposedTouch='Fixture!Forest?8';
+ for(const field of ['#master','#confirm']){
+   assert.equal(await touch.inputValue(field),'');
+   await touch.fill(field,proposedTouch);
+ }
  await touch.tap('[aria-label="Показать мастер-пароль"]');
  await touch.tap('[aria-label="Показать подтверждение пароля"]');
  for(const field of ['#master','#confirm']){
    await touch.locator(field).evaluate(el=>{el.focus();el.setSelectionRange(3,4);});
    await touch.keyboard.insertText('R');
    assert.equal(await touch.inputValue(field),proposedTouch.slice(0,3)+'R'+proposedTouch.slice(4));
-   assert.equal(await touch.locator('#match').textContent(),field==='#master'?'Не совпадают':'Совпадают');
+   assert.equal(await touch.locator('#match, .match').innerText(),field==='#master'?'Не совпадают':'Совпадают');
    assert.deepEqual(await dimensions(),initialPositions);
  }
+ await touch.tap('#password-advice-toggle');
+ await touch.waitForSelector('#password-advice li[data-state=pass]');
+ assert.ok(await touch.locator('#app').evaluate(el=>el.scrollWidth<=el.clientWidth));
+ await touch.tap('#password-advice-toggle');
+ assert.equal(await touch.inputValue('#master'),await touch.inputValue('#confirm'));
  await touch.tap('#auth .primary');
  await touch.waitForSelector('#home');
  await touch.close();
  console.log('touch targets, 320px fit, match status and one-character edits without layout shifts OK');
  await open('android-new',320,640);
- await generated();
+ await freshPair();
  await checkJoinButtons();
+ await master.fill(proposedTouch);
  await act('eye');
  assert.equal(await master.evaluate(input=>input.scrollWidth<=input.clientWidth),true);
  await page.setViewportSize({width:360,height:690});

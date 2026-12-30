@@ -6,7 +6,7 @@ use objc2_app_kit::{
     NSRunningApplication, NSWorkspace, NSWorkspaceSessionDidResignActiveNotification,
     NSWorkspaceWillSleepNotification,
 };
-use objc2_foundation::{NSDistributedNotificationCenter, NSNotification, NSString};
+use objc2_foundation::{NSDistributedNotificationCenter, NSNotification, NSString, NSURL};
 use std::{ffi::c_void, ptr::NonNull, sync::atomic::Ordering};
 use tao::window::Window;
 use zeroize::Zeroizing;
@@ -100,6 +100,11 @@ pub fn clear_if_unchanged(_: &Window, sequence: u64) -> bool {
 
 pub fn active(_: &Window) -> bool {
     NSRunningApplication::currentApplication().isActive()
+}
+
+pub fn open_guide(_: &Window, url: &'static str) -> bool {
+    NSURL::URLWithString(&NSString::from_str(url))
+        .is_some_and(|url| NSWorkspace::sharedWorkspace().openURL(&url))
 }
 
 type Ref = *const c_void;
