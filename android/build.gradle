@@ -1,0 +1,67 @@
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+
+dependencies {
+    implementation 'com.google.zxing:core:3.5.4'
+    testImplementation 'junit:junit:4.13.2'
+}
+
+def keystorePath = System.getenv('VELIN_KEYSTORE')
+android {
+    namespace 'dev.velin.app'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+    ndkVersion '27.3.13750724'
+
+    defaultConfig {
+        applicationId 'dev.velin.app'
+        minSdk 26
+        targetSdk 35
+        versionCode = (System.getenv('VELIN_VERSION_CODE') ?: '1').toInteger()
+        versionName '0.1.0'
+    }
+
+    sourceSets {
+        main.assets.srcDirs = ['src/main/assets', '../ui']
+    }
+
+    signingConfigs {
+        if (keystorePath) {
+            release {
+                storeFile file(keystorePath)
+                storePassword System.getenv('VELIN_STORE_PASSWORD')
+                keyAlias System.getenv('VELIN_KEY_ALIAS')
+                keyPassword System.getenv('VELIN_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            applicationIdSuffix '.debug'
+        }
+        release {
+            if (keystorePath) signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        encoding 'UTF-8'
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+tasks.register('verifyVelinAssets') {
+    doLast {
+        ['app.js', 'index.html', 'style.css'].each { name ->
+            if (!file("../ui/$name").isFile()) throw new GradleException("Missing UI asset $name")
+        }
+        ['arm64-v8a', 'x86_64'].each { abi ->
+            if (!file("src/main/jniLibs/$abi/libvelin_mobile.so").isFile()) {
+                throw new GradleException("Missing Rust library for $abi. Run bash android/build.sh first.")
+            }
+        }
+    }
+}
+preBuild.dependsOn verifyVelinAssets

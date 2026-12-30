@@ -1,0 +1,287 @@
+use crate::Message;
+use serde_json::{Value, json};
+use std::{
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+        mpsc,
+    },
+    time::Duration,
+};
+use tao::event_loop::EventLoopProxy;
+use velin_core::Engine;
+use wry::{WebContext, WebView, WebViewBuilder, http::Response};
+use zeroize::{Zeroize, Zeroizing};
+
+const MAIN: &str = "velin://localhost/index.html";
+#[cfg(windows)]
+const ORIGIN: &str = "https://velin.localhost/index.html";
+#[cfg(target_os = "macos")]
+const ORIGIN: &str = MAIN;
+
+pub fn webview(
+    window: &tao::window::Window,
+    data: PathBuf,
+    proxy: EventLoopProxy<Message>,
+) -> wry::Result<WebView> {
+    let mut context = WebContext::new(Some(data));
+    let builder = WebViewBuilder::new_with_web_context(&mut context)
+        .with_custom_protocol("velin".into(), |_, request| {
+            let (kind, body, status) = match request.uri().path() {
+                "/index.html" => ("text/html", include_str!("../../ui/index.html"), 200),
+                "/style.css" => ("text/css", include_str!("../../ui/style.css"), 200),
+                "/app.js" => ("text/javascript", include_str!("../../ui/app.js"), 200),
+                _ => ("text/plain", "", 404),
+            };
+            Response::builder()
+                .status(status)
+                .header("Content-Type", format!("{kind}; charset=utf-8"))
+                .header("Cache-Control", "no-store")
+                .header("X-Content-Type-Options", "nosniff")
+                .body(body.as_bytes().into())
+                .unwrap()
+        })
+        .with_navigation_handler(|url| url == ORIGIN)
+        .with_new_window_req_handler(|_, _| wry::NewWindowResponse::Deny)
+        .with_download_started_handler(|_, _| false)
+        .with_permission_handler(|_| wry::PermissionResponse::Deny)
+        .with_general_autofill_enabled(false)
+        .with_back_forward_navigation_gestures(false)
+        .with_incognito(true)
+        .with_devtools(false)
+        .with_background_color((11, 18, 30, 255))
+        .with_ipc_handler(move |request| {
+            if request.uri() == ORIGIN && request.body().len() <= 8 * 1024 * 1024 + 4096 {
+                let _ = proxy.send_event(Message::Request(Zeroizing::new(request.into_body())));
+            }
+        })
+        .with_url(MAIN);
+    #[cfg(windows)]
+    let builder = {
+        use wry::WebViewBuilderExtWindows;
+        builder
+            .with_https_scheme(true)
+            .with_default_context_menus(false)
+            .with_browser_accelerator_keys(false)
+            .with_browser_extensions_enabled(false)
+    };
+    builder.build(window)
+}
+
+fn wipe(value: &mut Value) {
+    match value {
+        Value::String(s) => s.zeroize(),
+        Value::Array(values) => values.iter_mut().for_each(wipe),
+        Value::Object(object) => object.values_mut().for_each(wipe),
+        _ => {}
+    }
+}
+
+pub struct Request(pub Value);
+impl Drop for Request {
+    fn drop(&mut self) {
+        wipe(&mut self.0);
+    }
+}
+
+fn script(mut payload: Value) -> Zeroizing<String> {
+    // Values are data. Never concatenate unescaped strings into JavaScript.
+    let json = Zeroizing::new(payload.to_string());
+    wipe(&mut payload);
+    let encoded = Zeroizing::new(serde_json::to_string(&*json).unwrap());
+    Zeroizing::new(format!("window.receive?.(JSON.parse({}))", *encoded))
+}
+
+pub fn notify(view: &WebView, event: &str) {
+    send(view, &script(json!({"event":event})));
+}
+
+pub fn send(view: &WebView, js: &str) {
+    if view.url().is_ok_and(|url| url == ORIGIN) {
+        let _ = view.evaluate_script(js);
+    }
+}
+
+pub fn response(id: u64, result: Result<Value, String>) -> Zeroizing<String> {
+    let mut payload = json!({"id":id,"ok":result.is_ok()});
+    match result {
+        Ok(data) => payload["data"] = data,
+        Err(error) => payload["error"] = Value::String(error),
+    }
+    script(payload)
+}
+
+pub enum Reply {
+    Script(Zeroizing<String>),
+    Field {
+        id: u64,
+        insert: bool,
+        value: Zeroizing<String>,
+    },
+}
+
+fn process(engine: &mut Engine, id: u64, req: &Value) -> Reply {
+    let cmd = req["cmd"].as_str().unwrap_or("");
+    let result = if matches!(cmd, "copy" | "insert") {
+        let Some(index) = req["index"].as_u64().and_then(|i| usize::try_from(i).ok()) else {
+            return Reply::Script(response(id, Err("Поле не найдено.".into())));
+        };
+        match engine.checked_field(
+            req["entry"].as_str().unwrap_or(""),
+            index,
+            req["revision"].as_str(),
+        ) {
+            Ok(value) => {
+                return Reply::Field {
+                    id,
+                    insert: cmd == "insert",
+                    value,
+                };
+            }
+            Err(error) => Err(error),
+        }
+    } else {
+        engine.request(req)
+    };
+    Reply::Script(response(id, result))
+}
+
+enum Job {
+    Lock,
+    Request {
+        generation: u64,
+        id: u64,
+        request: Request,
+    },
+}
+
+/// One worker owns the vault. Changing generation immediately invalidates pending
+/// responses (including long sync operations), before the next lock runs.
+pub struct Worker {
+    queue: mpsc::Sender<Job>,
+    generation: Arc<AtomicU64>,
+}
+
+impl Worker {
+    pub fn spawn(dir: PathBuf, proxy: EventLoopProxy<Message>) -> Self {
+        let (queue, rx) = mpsc::channel();
+        let current = Arc::new(AtomicU64::default());
+        let worker = Self {
+            queue,
+            generation: current.clone(),
+        };
+        std::thread::spawn(move || {
+            let mut engine = Engine::new(dir);
+            loop {
+                let job = rx.recv_timeout(Duration::from_secs(2));
+                if engine.expire() {
+                    let _ = proxy.send_event(Message::Expired);
+                }
+                match job {
+                    Ok(Job::Lock) => engine.lock(),
+                    Ok(Job::Request {
+                        generation,
+                        id,
+                        request,
+                    }) => {
+                        if current.load(Ordering::Acquire) != generation {
+                            continue;
+                        }
+                        let reply = process(&mut engine, id, &request.0);
+                        let _ = proxy.send_event(Message::Reply(generation, reply));
+                    }
+                    Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                    Err(mpsc::RecvTimeoutError::Timeout) => (),
+                }
+            }
+        });
+        worker
+    }
+
+    pub fn generation(&self) -> u64 {
+        self.generation.load(Ordering::Acquire)
+    }
+
+    pub fn invalidate(&self) {
+        self.generation.fetch_add(1, Ordering::AcqRel);
+    }
+
+    pub fn lock(&self) {
+        self.invalidate();
+        let _ = self.queue.send(Job::Lock);
+    }
+
+    pub fn submit(&self, id: u64, request: Request) -> bool {
+        self.queue
+            .send(Job::Request {
+                generation: self.generation(),
+                id,
+                request,
+            })
+            .is_ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "Needs Windows desktop session with WebView2"]
+    fn bundled_webview_starts_and_roundtrips_ipc() {
+        use std::time::Instant;
+        use tao::{
+            event::Event,
+            event_loop::{ControlFlow, EventLoopBuilder},
+            platform::{run_return::EventLoopExtRunReturn, windows::EventLoopBuilderExtWindows},
+            window::WindowBuilder,
+        };
+        let mut events = EventLoopBuilder::<Message>::with_user_event()
+            .with_any_thread(true)
+            .build();
+        let window = WindowBuilder::new()
+            .with_visible(false)
+            .build(&events)
+            .unwrap();
+        let temp = std::env::temp_dir().join(format!("velin-ipc-test-{}", std::process::id()));
+        let view = webview(&window, temp, events.create_proxy()).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(15);
+        let mut ready = false;
+        events.run_return(|event, _, flow| {
+            *flow = ControlFlow::WaitUntil(deadline);
+            if let Event::UserEvent(Message::Request(raw)) = event {
+                let req = serde_json::from_str::<Value>(&raw).unwrap();
+                let value = match req["cmd"].as_str().unwrap() {
+                    "platform" => json!({"hotkey":"Ctrl+Shift+Space","os":"windows","quick":false,"hotkeyError":false}),
+                    "state" => json!({"unlocked":false,"exists":true,"entries":[],"sync":null}),
+                    "ready" => { ready = true; *flow = ControlFlow::Exit; return; }
+                    _ => return,
+                };
+                send(&view, &response(req["id"].as_u64().unwrap(), Ok(value)));
+                send(&view, "if (document.getElementById('master') && document.styleSheets.length) window.ipc.postMessage(JSON.stringify({cmd:'ready'}));");
+            }
+            if Instant::now() >= deadline { *flow = ControlFlow::Exit; }
+        });
+        assert!(
+            ready,
+            "WebView2 did not render the locked UI at {:?}",
+            view.url()
+        );
+    }
+
+    #[test]
+    fn script_roundtrips_untrusted_data() {
+        let text = "\")); test() //\n\\♥\u{2028}";
+        let js = response(87, Ok(json!({"value":text})));
+        let body = js
+            .strip_prefix("window.receive?.(JSON.parse(")
+            .unwrap()
+            .strip_suffix("))")
+            .unwrap();
+        let inner = serde_json::from_str::<String>(body).unwrap();
+        let msg = serde_json::from_str::<Value>(&inner).unwrap();
+        assert_eq!(msg, json!({"ok":true,"id":87,"data":{"value":text}}));
+    }
+}

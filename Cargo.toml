@@ -1,0 +1,10 @@
+[workspace]
+resolver = "2"
+members = ["core", "desktop", "android-bridge"]
+default-members = ["core", "desktop"]
+
+[profile.release]
+strip = true
+lto = "thin"
+codegen-units = 8
+opt-level = "s"

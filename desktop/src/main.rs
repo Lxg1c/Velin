@@ -1,0 +1,351 @@
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
+mod bridge;
+#[cfg(windows)]
+#[path = "windows.rs"]
+mod platform;
+#[cfg(target_os = "macos")]
+#[path = "macos.rs"]
+mod platform;
+mod shortcut;
+
+use bridge::{Reply, Request, Worker, notify, response, send};
+use global_hotkey::{GlobalHotKeyEvent, HotKeyState};
+use serde_json::Value;
+use shortcut::Shortcut;
+use std::{
+    fs,
+    io::Cursor,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
+};
+use tao::{
+    dpi::{LogicalSize, PhysicalPosition},
+    event::{Event, WindowEvent},
+    event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy},
+    window::{Window, WindowBuilder},
+};
+use tray_icon::{
+    TrayIcon, TrayIconBuilder,
+    menu::{Menu, MenuEvent, MenuItem},
+};
+use wry::WebView;
+use zeroize::Zeroizing;
+
+static SESSION_ENDED: AtomicBool = AtomicBool::new(false);
+const TARGET_CHANGED: &str = "Фокус изменился. Вернитесь в нужное поле и снова нажмите сочетание.";
+const NORMAL: LogicalSize<u32> = LogicalSize::new(980, 690);
+const COMPACT: LogicalSize<u32> = LogicalSize::new(480, 510);
+const CLIPBOARD_LIFETIME: Duration = Duration::from_secs(30);
+type Failure = Box<dyn std::error::Error>;
+
+enum Message {
+    Request(Zeroizing<String>),
+    Reply(u64, Reply),
+    Expired,
+    Shortcut(u32),
+    Open,
+    Exit,
+}
+
+fn tray(proxy: EventLoopProxy<Message>, icon: tray_icon::Icon) -> Result<TrayIcon, Failure> {
+    let menu = Menu::new();
+    menu.append(&MenuItem::with_id("show", "Открыть Velin", true, None))?;
+    menu.append(&MenuItem::with_id("exit", "Выйти", true, None))?;
+    MenuEvent::set_event_handler(Some(Arc::new(move |event| {
+        let _ = proxy.send_event(if event.id == "exit" {
+            Message::Exit
+        } else {
+            Message::Open
+        });
+    })));
+    Ok(TrayIconBuilder::new()
+        .with_menu(Box::new(menu))
+        .with_tooltip("Velin")
+        .with_icon(icon)
+        .build()?)
+}
+
+fn center(window: &Window) {
+    if let Some(monitor) = window.current_monitor() {
+        let origin = monitor.position();
+        let screen = monitor.size();
+        let size = window.outer_size();
+        window.set_outer_position(PhysicalPosition::new(
+            origin.x + (screen.width.saturating_sub(size.width) / 2) as i32,
+            origin.y + (screen.height.saturating_sub(size.height) / 2) as i32,
+        ));
+    }
+}
+
+struct App {
+    view: WebView,
+    window: Window,
+    shortcut: Shortcut,
+    worker: Worker,
+    target: Option<platform::Target>,
+    clipboard: Option<(u64, Instant)>,
+    _tray: TrayIcon,
+    _instance: fs::File,
+}
+
+impl App {
+    fn show(&mut self, quick: bool) {
+        // A delayed field response must never target a newly opened picker.
+        self.worker.invalidate();
+        let target = quick.then(platform::Target::capture).flatten();
+        let compact = target.is_some();
+        self.window.set_minimized(false);
+        if compact != self.target.is_some() {
+            self.window.set_maximized(false);
+            self.window
+                .set_inner_size(if compact { COMPACT } else { NORMAL });
+            center(&self.window);
+        }
+        self.target = target;
+        self.window.set_visible(true);
+        self.window.set_focus();
+        let _ = self.view.focus();
+        notify(&self.view, if compact { "quick" } else { "normal" });
+    }
+
+    fn hide(&mut self) {
+        self.window.set_visible(false);
+        self.worker.lock();
+        notify(&self.view, "locked");
+        // Drop the insertion target and restore the regular size while hidden.
+        if self.target.take().is_some() {
+            self.window.set_inner_size(NORMAL);
+            center(&self.window);
+        }
+    }
+
+    fn answer(&self, id: u64, result: Result<Value, String>) {
+        send(&self.view, &response(id, result));
+    }
+
+    fn request(&mut self, body: &str) {
+        let Ok(value) = serde_json::from_str::<Value>(body) else {
+            return;
+        };
+        let request = Request(value);
+        let Some(id) = request.0["id"].as_u64() else {
+            return;
+        };
+        let command = request.0["cmd"].as_str().unwrap_or_default();
+        let compact = self.target.is_some();
+        if (!self.window.is_visible() || self.window.is_minimized())
+            && !matches!(command, "platform" | "state" | "lock")
+        {
+            return self.answer(id, Err("Хранилище заблокировано.".into()));
+        }
+        match command {
+            "platform" => self.answer(id, Ok(self.shortcut.platform(compact))),
+            "hotkey" => {
+                let result = self
+                    .shortcut
+                    .update(request.0["hotkey"].as_str().unwrap_or_default());
+                self.answer(id, result.map(|_| self.shortcut.platform(compact)));
+            }
+            "hide" => {
+                self.answer(id, Ok(Value::Null));
+                self.hide();
+            }
+            "insert" if !compact || !platform::active(&self.window) => {
+                self.answer(id, Err(TARGET_CHANGED.into()));
+            }
+            _ => {
+                if command == "lock" {
+                    self.worker.lock();
+                }
+                if !self.worker.submit(id, request) {
+                    self.answer(id, Err("Перезапустите Velin.".into()));
+                }
+            }
+        }
+    }
+
+    fn insert(&mut self, id: u64, value: &str) {
+        if !single_line(value) {
+            return self.answer(
+                id,
+                Err("Для многострочного текста используйте копирование.".into()),
+            );
+        }
+        if !platform::active(&self.window) || self.target.is_none() {
+            return self.answer(id, Err(TARGET_CHANGED.into()));
+        }
+        self.window.set_visible(false);
+        // Only this explicit selection may send keystrokes, never a delayed
+        // response from a previous picker or the main window.
+        let result = self.target.as_ref().unwrap().insert(value);
+        match result {
+            Ok(()) => {
+                self.answer(id, Ok(Value::Null));
+                self.hide();
+            }
+            Err(message) => {
+                self.window.set_visible(true);
+                self.window.set_focus();
+                self.answer(id, Err(message.into()));
+            }
+        }
+    }
+
+    fn clear_clipboard(&mut self, force: bool) {
+        if let Some((seq, deadline)) = self.clipboard
+            && (force || Instant::now() >= deadline)
+            && platform::clear_if_unchanged(&self.window, seq)
+        {
+            self.clipboard = None;
+        }
+    }
+
+    fn receive(&mut self, reply: Reply) {
+        match reply {
+            Reply::Script(js) => send(&self.view, &js),
+            Reply::Field {
+                id,
+                insert: true,
+                value,
+            } => self.insert(id, &value),
+            Reply::Field { id, value, .. } => {
+                if !value.contains('\0')
+                    && let Some(sequence) = platform::copy(&self.window, &value)
+                {
+                    self.clipboard = Some((sequence, Instant::now() + CLIPBOARD_LIFETIME));
+                    self.answer(id, Ok(Value::Null));
+                } else {
+                    self.answer(id, Err("Не удалось скопировать значение.".into()));
+                }
+            }
+        }
+    }
+}
+
+fn single_line(text: &str) -> bool {
+    !text.is_empty()
+        && !text
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+}
+
+#[test]
+fn automatic_input_never_submits_or_tabs() {
+    assert!(single_line(" Пример-123! 😊 "));
+    for rejected in ["", "a\tb", "a\rb", "a\nb", "a\0b", "a\u{2028}b", "\u{1b}"] {
+        assert!(!single_line(rejected));
+    }
+}
+
+fn run() -> Result<(), Failure> {
+    let dir = dirs::data_local_dir()
+        .ok_or("data directory unavailable")?
+        .join("Velin");
+    fs::create_dir_all(&dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700))?;
+    }
+    let instance = fs::File::options()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(dir.join("desktop.lock"))?;
+    if instance.try_lock().is_err() {
+        platform::report(
+            "Velin уже запущен. Откройте его через значок на панели или сочетание клавиш.",
+        );
+        return Ok(());
+    }
+    let mut reader =
+        png::Decoder::new(Cursor::new(include_bytes!("../../assets/icon.png"))).read_info()?;
+    let mut pixels = vec![0; reader.output_buffer_size().ok_or("icon too large")?];
+    let info = reader.next_frame(&mut pixels)?;
+    let icon = tao::window::Icon::from_rgba(pixels.clone(), info.width, info.height)?;
+    let tray_icon = tray_icon::Icon::from_rgba(pixels, info.width, info.height)?;
+    let events = EventLoopBuilder::<Message>::with_user_event().build();
+    let window = WindowBuilder::new()
+        .with_title("Velin")
+        .with_inner_size(NORMAL)
+        .with_min_inner_size(LogicalSize::new(370, 440))
+        .with_window_icon(Some(icon))
+        .build(&events)?;
+    center(&window);
+    platform::watch_session(&window);
+    let view = bridge::webview(&window, dir.join("WebView"), events.create_proxy())?;
+    let proxy = events.create_proxy();
+    GlobalHotKeyEvent::set_event_handler(Some(move |event: GlobalHotKeyEvent| {
+        if event.state() == HotKeyState::Pressed {
+            let _ = proxy.send_event(Message::Shortcut(event.id()));
+        }
+    }));
+    let mut app = App {
+        view,
+        window,
+        shortcut: Shortcut::new(dir.join("hotkey.txt")),
+        worker: Worker::spawn(dir, events.create_proxy()),
+        target: None,
+        clipboard: None,
+        _tray: tray(events.create_proxy(), tray_icon)?,
+        _instance: instance,
+    };
+    let mut minimized = false;
+    let mut tick = Instant::now();
+    events.run(move |event, _, flow| {
+        if SESSION_ENDED.swap(false, Ordering::AcqRel) {
+            app.clear_clipboard(true);
+            app.hide();
+        }
+        if Instant::now() >= tick {
+            app.clear_clipboard(false);
+            tick = Instant::now() + Duration::from_secs(1);
+        }
+        let now_minimized = app.window.is_minimized();
+        if now_minimized && !minimized {
+            app.worker.lock();
+            notify(&app.view, "locked");
+        }
+        minimized = now_minimized;
+        *flow = ControlFlow::WaitUntil(tick);
+        match event {
+            Event::UserEvent(Message::Request(raw)) => app.request(&raw),
+            Event::UserEvent(Message::Reply(generation, reply))
+                if generation == app.worker.generation() =>
+            {
+                app.receive(reply)
+            }
+            Event::UserEvent(Message::Expired) => notify(&app.view, "locked"),
+            Event::UserEvent(Message::Shortcut(id)) if app.shortcut.matches(id) => {
+                if app.target.is_some() && platform::active(&app.window) {
+                    app.hide();
+                } else {
+                    app.show(true);
+                }
+            }
+            Event::UserEvent(Message::Open) | Event::Reopen { .. } => app.show(false),
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            } => app.hide(),
+            Event::UserEvent(Message::Exit) | Event::LoopDestroyed => {
+                app.worker.lock();
+                app.clear_clipboard(true);
+                *flow = ControlFlow::Exit;
+            }
+            _ => {}
+        }
+    });
+}
+
+fn main() {
+    if run().is_err() {
+        platform::report(
+            "Не удалось запустить Velin. Проверьте доступ к папке приложения и системному WebView.",
+        );
+    }
+}

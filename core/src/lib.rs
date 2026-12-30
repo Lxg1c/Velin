@@ -1,0 +1,421 @@
+//! Native password vault shared by the desktop and Android shells.
+mod crypto;
+mod import;
+mod lan;
+mod model;
+mod storage;
+mod sync;
+
+use crate::{
+    crypto::{Key, LOCAL},
+    model::Vault,
+    sync::{Connection, WebDav},
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{
+    fs::File,
+    path::PathBuf,
+    time::{Duration, Instant},
+};
+use zeroize::Zeroizing;
+
+type Result<T> = std::result::Result<T, String>;
+const LOCKED: &str = "Хранилище заблокировано.";
+const BAD: &str = "Некорректный запрос.";
+const IDLE: Duration = Duration::from_secs(300);
+
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+struct Local {
+    vault: Vault,
+    connection: Option<Connection>,
+    #[serde(default)]
+    lan: Option<lan::Link>,
+}
+
+struct Session {
+    _guard: File,
+    key: Key,
+    local: Local,
+    active: Instant,
+    host: Option<lan::Host>,
+    pending: Option<import::Import>,
+}
+
+pub struct Engine {
+    dir: PathBuf,
+    session: Option<Session>,
+}
+
+fn param<'a>(req: &'a Value, key: &str) -> Result<&'a str> {
+    req.get(key)
+        .and_then(Value::as_str)
+        .ok_or_else(|| BAD.into())
+}
+
+fn config(req: &Value) -> Result<Connection> {
+    Connection::new(
+        param(req, "url")?,
+        param(req, "login")?,
+        param(req, "password")?,
+    )
+}
+
+impl Engine {
+    /// Pass a dedicated directory in the private, non-roaming app data area.
+    pub fn new(dir: PathBuf) -> Self {
+        Self { dir, session: None }
+    }
+
+    pub fn lock(&mut self) {
+        self.session = None;
+    }
+
+    pub fn expire(&mut self) -> bool {
+        if self
+            .session
+            .as_ref()
+            .is_some_and(|s| s.active.elapsed() >= IDLE)
+        {
+            self.lock();
+            true
+        } else {
+            if self.session.as_ref().is_some_and(|s| s.host.is_some()) {
+                self.serve();
+            }
+            false
+        }
+    }
+
+    fn serve(&mut self) {
+        let path = self.path();
+        let Some(s) = self.session.as_mut() else {
+            return;
+        };
+        let Some(host) = s.host.as_mut() else {
+            return;
+        };
+        for _ in 0..4 {
+            let Some(packet) = host.next() else {
+                break;
+            };
+            let mut next = s.local.clone();
+            let Some(lan::Link::Host { devices, .. }) = &mut next.lan else {
+                break;
+            };
+            let Ok((reply, changed)) = host.accept(&packet, &s.key, &mut next.vault, devices)
+            else {
+                continue;
+            };
+            if changed {
+                let Ok(bytes) = s.key.seal(LOCAL, &next) else {
+                    continue;
+                };
+                if storage::write(&path, &bytes, false).is_err() {
+                    continue;
+                }
+                if packet.registration {
+                    if let Some(lan::Link::Host { devices, .. }) = &next.lan {
+                        for (id, key) in devices {
+                            host.allow(id, key.clone());
+                        }
+                    }
+                }
+                s.local = next;
+            }
+            let _ = packet.reply.try_send(reply);
+        }
+    }
+
+    fn path(&self) -> PathBuf {
+        self.dir.join("velin.bin")
+    }
+
+    fn state(&self) -> Value {
+        if let Some(s) = &self.session {
+            let sync = s
+                .local
+                .lan
+                .as_ref()
+                .map(|link| link.status(s.host.as_ref()))
+                .or_else(|| {
+                    s.local
+                        .connection
+                        .as_ref()
+                        .map(|c| json!({"mode":"webdav","url":c.url,"login":c.login}))
+                });
+            json!({"exists":true,"unlocked":true,"entries":s.local.vault.list(),"sync":sync})
+        } else {
+            json!({"exists":self.path().try_exists().unwrap_or(true),"unlocked":false,"entries":[],"sync":null})
+        }
+    }
+
+    fn start(&mut self, cmd: &str, req: &Value) -> Result<()> {
+        if self.session.is_some() {
+            return Err("Сначала заблокируйте хранилище.".into());
+        }
+        let guard = storage::acquire(&self.dir)?;
+        let path = self.path();
+        let master = param(req, "master")?;
+        let (key, local) = if cmd == "unlock" {
+            let bytes = storage::read(&path)?;
+            let key = Key::from_file(master, &bytes)?;
+            let local: Local = key.open(LOCAL, &bytes)?;
+            local.vault.validate()?;
+            (key, local)
+        } else {
+            if path.try_exists().unwrap_or(true) {
+                return Err("Хранилище уже существует.".into());
+            }
+            let (key, local) = if cmd == "join" {
+                let connection = config(req)?;
+                let (key, vault) = sync::download(&WebDav::new(&connection)?, master)?;
+                (
+                    key,
+                    Local {
+                        vault,
+                        connection: Some(connection),
+                        lan: None,
+                    },
+                )
+            } else if cmd == "joinLan" {
+                let (link, key, vault) = lan::pair(
+                    param(req, "address")?,
+                    param(req, "code")?,
+                    Some(master),
+                    None,
+                )?;
+                (
+                    key.ok_or(BAD)?,
+                    Local {
+                        vault,
+                        connection: None,
+                        lan: Some(link),
+                    },
+                )
+            } else {
+                (
+                    Key::derive(master, crypto::random()?)?,
+                    Local {
+                        vault: Vault::default(),
+                        connection: None,
+                        lan: None,
+                    },
+                )
+            };
+            storage::write(&path, &key.seal(LOCAL, &local)?, true)?;
+            (key, local)
+        };
+        let host = match &local.lan {
+            Some(lan::Link::Host { devices, .. }) => lan::Host::start(devices).ok(),
+            _ => None,
+        };
+        self.session = Some(Session {
+            _guard: guard,
+            key,
+            local,
+            active: Instant::now(),
+            host,
+            pending: None,
+        });
+        Ok(())
+    }
+
+    pub fn checked_field(
+        &mut self,
+        entry: &str,
+        index: usize,
+        revision: Option<&str>,
+    ) -> Result<Zeroizing<String>> {
+        self.expire();
+        let s = self.session.as_mut().ok_or(LOCKED)?;
+        let field = s
+            .local
+            .vault
+            .lookup(entry, revision)?
+            .1
+            .fields
+            .get(index)
+            .ok_or(BAD)?;
+        s.active = Instant::now();
+        Ok(Zeroizing::new(field.value.clone()))
+    }
+
+    pub fn field(&mut self, entry: &str, index: usize) -> Result<Zeroizing<String>> {
+        self.checked_field(entry, index, None)
+    }
+
+    /// The caller wraps data/errors for its native bridge, and must never log payloads.
+    pub fn request(&mut self, req: &Value) -> Result<Value> {
+        self.expire();
+        let cmd = param(req, "cmd")?;
+        match cmd {
+            "state" => return Ok(self.state()),
+            "lock" => {
+                self.lock();
+                return Ok(self.state());
+            }
+            "create" | "join" | "joinLan" | "unlock" => {
+                self.start(cmd, req)?;
+                return Ok(self.state());
+            }
+            "reveal" => {
+                let index = req["index"]
+                    .as_u64()
+                    .and_then(|i| usize::try_from(i).ok())
+                    .ok_or(BAD)?;
+                let value =
+                    self.checked_field(param(req, "entry")?, index, req["revision"].as_str())?;
+                return Ok(Value::String(value.to_string()));
+            }
+            _ => {}
+        }
+        let path = self.path();
+        let s = self.session.as_mut().ok_or(LOCKED)?;
+        let revision = req["revision"].as_str();
+        match cmd {
+            "touch" | "generate" | "edit" => {
+                s.active = Instant::now();
+                return match cmd {
+                    "touch" => Ok(Value::Null),
+                    "generate" => Ok(Value::String(crypto::password()?)),
+                    _ => s.local.vault.edit(param(req, "entry")?, revision),
+                };
+            }
+            "previewCsv" => {
+                s.pending = None;
+                let (batch, preview) = import::parse(param(req, "csv")?, &s.local.vault)?;
+                s.pending = Some(batch);
+                s.active = Instant::now();
+                return Ok(preview);
+            }
+            "cancelCsv" => {
+                s.pending = None;
+                return Ok(Value::Null);
+            }
+            "pairCode" => {
+                s.active = Instant::now();
+                return s
+                    .host
+                    .as_mut()
+                    .ok_or("Проверьте Wi-Fi и повторите синхронизацию.")?
+                    .invite(req["address"].as_str());
+            }
+            "cancelPair" => {
+                if let Some(h) = s.host.as_mut() {
+                    h.cancel();
+                }
+                return Ok(Value::Null);
+            }
+            "save" | "delete" | "sync" | "connect" | "disconnect" | "hostLan" | "connectLan"
+            | "revoke" | "importCsv" => {}
+            _ => return Err(BAD.into()),
+        }
+        // Only commit to memory after durable storage succeeds.
+        let mut next = s.local.clone();
+        let mut start_host = None;
+        if matches!(cmd, "connect" | "connectLan" | "hostLan")
+            && (next.lan.is_some() || next.connection.is_some())
+        {
+            return Err("Сначала отключите текущую синхронизацию.".into());
+        }
+        match cmd {
+            "save" => {
+                let id = match req.get("entry") {
+                    Some(Value::Null) => None,
+                    Some(Value::String(id)) => Some(id.as_str()),
+                    _ => return Err(BAD.into()),
+                };
+                let fields = serde_json::from_value(req["fields"].clone()).map_err(|_| BAD)?;
+                next.vault.save(id, revision, param(req, "name")?, fields)?;
+            }
+            "delete" => next.vault.remove(param(req, "entry")?, revision)?,
+            "importCsv" => {
+                let indices: Vec<usize> =
+                    serde_json::from_value(req["indices"].clone()).map_err(|_| BAD)?;
+                s.pending
+                    .as_ref()
+                    .ok_or("Выберите CSV ещё раз.")?
+                    .apply(&indices, &mut next.vault)?;
+            }
+            "hostLan" => {
+                let devices = Default::default();
+                start_host = Some(lan::Host::start(&devices)?);
+                next.lan = Some(lan::Link::Host {
+                    id: crypto::id()?,
+                    devices,
+                });
+            }
+            "connectLan" => {
+                let (link, _, other) = lan::pair(
+                    param(req, "address")?,
+                    param(req, "code")?,
+                    None,
+                    Some(&s.key),
+                )?;
+                next.vault = next.vault.merge(&other)?;
+                next.lan = Some(link);
+            }
+            "revoke" => {
+                let Some(lan::Link::Host { devices, .. }) = &mut next.lan else {
+                    return Err(BAD.into());
+                };
+                devices.remove(param(req, "device")?).ok_or(BAD)?;
+            }
+            "sync" if next.lan.is_some() => match next.lan.as_ref().ok_or(BAD)? {
+                lan::Link::Host { devices, .. } => {
+                    if s.host.is_none() {
+                        s.host = Some(lan::Host::start(devices)?);
+                    }
+                    return Ok(self.state());
+                }
+                lan::Link::Client { address, key } => {
+                    next.vault = lan::exchange(*address, key, &s.key, &s.local.vault)?;
+                    if next.vault == s.local.vault {
+                        return Ok(self.state());
+                    }
+                }
+            },
+            "connect" | "sync" => {
+                if cmd == "connect" {
+                    next.connection = Some(config(req)?);
+                }
+                let connection = next
+                    .connection
+                    .as_ref()
+                    .ok_or("Сначала подключите WebDAV.")?;
+                let server = WebDav::new(connection)?;
+                next.vault = sync::reconcile(&server, &s.key, &s.local.vault, cmd == "connect")?;
+                if cmd == "sync" && next.vault == s.local.vault {
+                    return Ok(self.state());
+                }
+            }
+            "disconnect" => {
+                next.connection = None;
+                next.lan = None;
+            }
+            _ => unreachable!(),
+        }
+        storage::write(&path, &s.key.seal(LOCAL, &next)?, false)?;
+        if cmd == "disconnect" || cmd == "hostLan" {
+            s.host = start_host;
+        }
+        if cmd == "importCsv" {
+            s.pending = None;
+        }
+        if cmd == "revoke" {
+            if let Some(host) = &s.host {
+                host.revoke(param(req, "device")?);
+            }
+        }
+        s.local = next;
+        if cmd != "sync" {
+            s.active = Instant::now();
+        }
+        Ok(self.state())
+    }
+}
+
+#[cfg(test)]
+mod tests;
