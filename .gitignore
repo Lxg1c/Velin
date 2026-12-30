@@ -1,4 +1,6 @@
 /target/
+/Downloads/
+node_modules/
 .local/
 .gradle/
 **/build/

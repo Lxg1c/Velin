@@ -17,6 +17,8 @@ pub struct Field {
 pub struct Entry {
     family: String,
     name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    account: String,
     pub fields: Vec<Field>,
 }
 
@@ -43,9 +45,13 @@ impl Entry {
         };
         if !valid_id(&self.family)
             || !label_ok(&self.name)
-            || !(1..=64).contains(&self.fields.len())
+            || (!self.account.is_empty() && !label_ok(&self.account))
+            || self.fields.is_empty()
         {
-            return Err("Укажите название до 128 символов и от 1 до 64 полей.".into());
+            return Err(
+                "Укажите название, хотя бы одно поле и проверьте длину подписей (до 128 символов)."
+                    .into(),
+            );
         }
         for f in &self.fields {
             if !label_ok(&f.label)
@@ -118,7 +124,7 @@ impl Vault {
                     .iter()
                     .map(|f| json!({"label": f.label, "secret": f.secret}))
                     .collect();
-                json!({"id":id,"revision":rev,"name":name,"fields":fields,"conflict":conflict})
+                json!({"id":id,"revision":rev,"name":name,"account":e.account,"fields":fields,"conflict":conflict})
             })
             .collect()
     }
@@ -136,7 +142,9 @@ impl Vault {
 
     pub fn edit(&self, id: &str, revision: Option<&str>) -> Result<Value> {
         let (rev, entry) = self.lookup(id, revision)?;
-        Ok(json!({"id":id,"revision":rev,"name":entry.name,"fields":entry.fields}))
+        Ok(
+            json!({"id":id,"revision":rev,"name":entry.name,"account":entry.account,"fields":entry.fields}),
+        )
     }
 
     pub fn remove(&mut self, id: &str, revision: Option<&str>) -> Result<()> {
@@ -153,6 +161,17 @@ impl Vault {
         name: &str,
         fields: Vec<Field>,
     ) -> Result<()> {
+        self.save_account(id, revision, name, "", fields)
+    }
+
+    pub fn save_account(
+        &mut self,
+        id: Option<&str>,
+        revision: Option<&str>,
+        name: &str,
+        account: &str,
+        fields: Vec<Field>,
+    ) -> Result<()> {
         let family = match id {
             Some(id) => {
                 self.remove(id, revision)?;
@@ -163,6 +182,7 @@ impl Vault {
         let entry = Entry {
             family,
             name: name.trim().to_owned(),
+            account: account.trim().to_owned(),
             fields,
         };
         entry.validate()?;

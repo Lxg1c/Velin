@@ -1,0 +1,10 @@
+{
+  "name": "velin-ui-tests",
+  "private": true,
+  "dependencies": {
+    "gifenc": "1.0.3",
+    "pngjs": "7.0.0",
+    "qrcode": "1.5.4",
+    "playwright": "1.66.1"
+  }
+}

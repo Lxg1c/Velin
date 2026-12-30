@@ -328,7 +328,13 @@ impl Engine {
                     _ => return Err(BAD.into()),
                 };
                 let fields = serde_json::from_value(req["fields"].clone()).map_err(|_| BAD)?;
-                next.vault.save(id, revision, param(req, "name")?, fields)?;
+                next.vault.save_account(
+                    id,
+                    revision,
+                    param(req, "name")?,
+                    req["account"].as_str().unwrap_or_default(),
+                    fields,
+                )?;
             }
             "delete" => next.vault.remove(param(req, "entry")?, revision)?,
             "importCsv" => {

@@ -249,14 +249,29 @@ fn lan_real_socket_enrollment_sync_restart_and_revocation() {
     let id = &joined["sync"]["device"];
     assert_eq!(host.state()["sync"]["devices"][0], *id);
     assert_eq!(host.state()["sync"]["pairing"], false);
-    let data = json!({"cmd":"save","entry":null,"name":"Steam","fields":fields(SECRET)});
+    let data =
+        json!({"cmd":"save","entry":null,"name":"Steam","account":"Игры","fields":fields(SECRET)});
     client.request(&data).unwrap();
-    host.request(&json!({"cmd":"save","entry":null,"name":"Web","fields":fields("other")}))
-        .unwrap();
+    let many:Vec<_>=(0..1000).map(|i|json!({"label":format!("Код {i}"),"value":format!("запасной код {i}"),"secret":true})).collect();
+    host.request(
+        &json!({"cmd":"save","entry":null,"name":"Steam","account":"Второй","fields":many}),
+    )
+    .unwrap();
     let sync = json!({"cmd":"sync"});
     let merged = run(&mut host, &mut client, sync.clone()).unwrap();
     assert_eq!(merged["entries"].as_array().unwrap().len(), 2);
     assert_eq!(merged["entries"], host.state()["entries"]);
+    let second = merged["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["account"] == "Второй")
+        .unwrap();
+    assert_eq!(second["fields"].as_array().unwrap().len(), 1000);
+    assert_eq!(
+        &**client.field(second["id"].as_str().unwrap(), 999).unwrap(),
+        "запасной код 999"
+    );
     host.lock();
     assert!(client.request(&sync).is_err());
     client.lock();

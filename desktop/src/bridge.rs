@@ -52,7 +52,7 @@ pub fn webview(
         .with_devtools(false)
         .with_background_color((11, 18, 30, 255))
         .with_ipc_handler(move |request| {
-            if request.uri() == ORIGIN && request.body().len() <= 8 * 1024 * 1024 + 4096 {
+            if request.uri() == ORIGIN && request.body().len() <= 16 * 1024 * 1024 {
                 let _ = proxy.send_event(Message::Request(Zeroizing::new(request.into_body())));
             }
         })

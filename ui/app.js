@@ -96,8 +96,12 @@ function request(cmd, args = {}) {
   const id = ++sequence;
   return new Promise((resolve, reject) => {
     try {
+      const payload = JSON.stringify({ id, cmd, ...args });
+      if (payload.length > 4 * 1024 * 1024 && new TextEncoder().encode(payload).length > 16 * 1024 * 1024) {
+        return reject('Размер запроса больше 16 МБ. Разделите данные на несколько записей или файлов.');
+      }
       pending.set(id, { resolve, reject });
-      (window.ipc || window.Velin).postMessage(JSON.stringify({ id, cmd, ...args }));
+      (window.ipc || window.Velin).postMessage(payload);
     } catch {
       pending.delete(id);
       reject('Нет связи с приложением. Перезапустите Velin.');
@@ -315,28 +319,42 @@ function toggleEye(button) {
 }
 
 function searchBox() {
-  return `<div class="search">${icon('search')}<input type="search" id="search" aria-label="Поиск сервиса" placeholder="Поиск сервиса" autocomplete="off">
+  return `<div class="search">${icon('search')}<input type="search" id="search" aria-label="Поиск сервиса или аккаунта" placeholder="Сервис или аккаунт" autocomplete="off">
     ${device.os === 'android' || device.quick ? '' : `<span>${kbd(device.os === 'macos' ? '⌘+K' : 'Ctrl+K')}</span>`}</div>`;
 }
 
 const duplicateNames = new WeakMap();
+function accountKey(item) {
+  return item.name.toLowerCase() + '\0' + (item.account || '').toLowerCase();
+}
 function displayName(entry) {
   let names = duplicateNames.get(vault.entries);
   if (!names) {
     const seen = new Set();
     names = new Set();
     for (const item of vault.entries) {
-      const key = item.name.toLowerCase();
+      const key = accountKey(item);
       if (seen.has(key)) names.add(key);
       seen.add(key);
     }
     duplicateNames.set(vault.entries, names);
   }
-  return names.has(entry.name.toLowerCase()) ? entry.name + ' · ' + entry.id.slice(0, 6) : entry.name;
+  return names.has(accountKey(entry)) ? entry.name + ' · ' + entry.id.slice(0, 6) : entry.name;
+}
+function accountTitle(entry) {
+  return [displayName(entry), entry.account].filter(Boolean).join(' · ');
+}
+function accountSubtitle(entry) {
+  return entry.account ? `<small class="account" dir="auto" title="${escapeText(entry.account)}">${escapeText(entry.account)}</small>` : '';
 }
 function matches() {
-  const query = $('#search')?.value.trim().toLowerCase() || '';
-  return vault.entries.filter(item => displayName(item).toLowerCase().includes(query));
+  const query = $('#search')?.value.trim().toLowerCase();
+  if (!query) return vault.entries;
+  const words = query.split(/\s+/);
+  return vault.entries.filter(item => {
+    const text = accountTitle(item).toLowerCase();
+    return words.every(word => text.includes(word));
+  });
 }
 function plural(count) {
   const mod = count % 10, tens = count % 100;
@@ -352,7 +370,7 @@ function fieldIcon(field) {
 function service(item, index, active) {
   return `<button class="service ${active ? 'active' : ''}" data-act="select" data-i="${index}" aria-current="${!!active}">
     ${avatar(item.name)}<span class="label"><strong dir="auto">${escapeText(displayName(item))}</strong>
-    <small>${plural(item.fields.length)}</small></span>${icon('next')}</button>`;
+    ${accountSubtitle(item) || `<small>${plural(item.fields.length)}</small>`}</span>${icon('next')}</button>`;
 }
 function emptySearch() {
   return `<p class="empty-search">Сервисов с таким названием нет</p>`;
@@ -404,11 +422,11 @@ function showDetail(entry) {
   pane.innerHTML = `
     <header class="detail-title">${tool('back','back','К списку')}
       ${avatar(entry.name)}
-      <h2 dir="auto">${escapeText(displayName(entry))}</h2>
+      <div class="label"><h2 dir="auto">${escapeText(displayName(entry))}</h2>${accountSubtitle(entry)}</div>
       <button class="soft" data-act="edit" aria-label="Изменить" title="Изменить">${icon('edit')} <span>Изменить</span></button>
     </header>
     <div class="scroll fields">
-    ${displayName(entry) !== entry.name ? '<p>Есть записи с одинаковым названием. Добавьте к названию метку, чтобы различать аккаунты.</p>' : ''}
+    ${displayName(entry) !== entry.name ? '<p>Укажите разные подписи аккаунтов, чтобы различать записи этого сервиса.</p>' : ''}
     ${entry.fields.map((field, index) => `
       <div class="field" data-i="${index}">
         <div class="field-icon">${icon(fieldIcon(field))}</div>
@@ -534,9 +552,14 @@ async function generate(button) {
 function editor(item = null) {
   modal(item ? 'Изменить сервис' : 'Новый сервис',
     `<form id="edit" autocomplete="off">
-      <label class="textbox">Название сервиса
-        <input id="name" required maxlength="128" placeholder="Например, Steam" autocomplete="off">
-      </label>
+      <div class="entry-head">
+        <label class="textbox">Название сервиса
+          <input id="name" required maxlength="128" placeholder="Например, Steam" autocomplete="off">
+        </label>
+        <label class="textbox">Подпись аккаунта
+          <input id="account" maxlength="128" placeholder="Личный, Работа (необязательно)" autocomplete="off">
+        </label>
+      </div>
       <div id="edit-fields"></div>
       <button type="button" class="link" data-act="field">${icon('add')} Добавить поле</button>
       ${errorArea}
@@ -546,12 +569,14 @@ function editor(item = null) {
       </div>
     </form>`, 'editor');
   $('#name').value = item?.name || '';
+  $('#account').value = item?.account || '';
   const defaults = [{ label: 'Email', secret: false }, { label: 'Пароль', secret: true }];
   (item?.fields || defaults).forEach(addField);
   focusInput('#name');
   $('#edit').onsubmit = event => {
     event.preventDefault();
     const name = $('#name').value.trim();
+    const account = $('#account').value.trim();
     const fields = $$('.edit-field').map(block => ({
       label: $('.field-name', block).value.trim(),
       value: block.readValue(),
@@ -561,7 +586,7 @@ function editor(item = null) {
     if (fields.some(f => !f.value)) return handleError('Заполните или удалите пустые поля.');
     submit(event.target, async () => {
       const known = new Set(vault.entries.map(e => e.id));
-      vault = await request('save', { entry: item?.id ?? null, revision: item?.revision, name, fields });
+      vault = await request('save', { entry: item?.id ?? null, revision: item?.revision, name, account, fields });
       selected = item?.id ?? vault.entries.find(e => !known.has(e.id))?.id;
       hideModal();
       $('#search').value = '';
@@ -571,7 +596,7 @@ function editor(item = null) {
       autoSync();
     });
   };
-  if (item) $('[data-act=delete]').onclick = () => askDelete(item.id, item.revision, item.name);
+  if (item) $('[data-act=delete]').onclick = () => askDelete(item.id, item.revision, accountTitle(item));
 }
 function askDelete(entry, revision, name) {
   modal('Удалить сервис?', `<p>Запись «${escapeText(name)}» и все её поля будут удалены${vault.sync ? ' на всех подключённых устройствах' : ''}. Отменить удаление нельзя.</p>
@@ -991,7 +1016,7 @@ function picker(entry = null) {
   app.innerHTML = `<section class="glass picker">
     <header>
       ${entry ? tool('quick-back', 'back', 'К сервисам') + avatar(entry.name)
-        + `<h1 dir="auto">${escapeText(displayName(entry))}</h1>` : logo + '<h1>Быстрая вставка</h1>'}
+        + `<div class="label"><h1 dir="auto">${escapeText(displayName(entry))}</h1>${accountSubtitle(entry)}</div>` : logo + '<h1>Быстрая вставка</h1>'}
       ${tool('hide', 'close', 'Закрыть (Esc)')}
     </header>
     ${entry ? '<p>Выберите поле для ввода в предыдущее окно. Проверьте, кому передаёте данные.</p>' : searchBox()}
@@ -1063,7 +1088,6 @@ async function act(button) {
       return;
     }
     case 'field': {
-      if ($$('.edit-field').length >= 64) return handleError('Максимум 64 поля в записи.');
       const block = addField();
       $('.field-name', block).focus();
       return;

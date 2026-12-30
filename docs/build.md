@@ -1,0 +1,59 @@
+# Сборка Velin
+
+В корне находится рабочая область Cargo. Используйте актуальный стабильный Rust и зафиксированный `Cargo.lock`. Проверки выполняются на синтетических данных. Для теста LAN нужны свободный локальный порт TCP 47631 и доступ к loopback.
+
+| Каталог | Назначение |
+| --- | --- |
+| [core](../core/src/) | Шифрование, локальная запись, обмен по сети и импорт CSV |
+| [desktop](../desktop/src/) | Windows и macOS, WebView, меню в трее, сочетания и ввод |
+| [android-bridge](../android-bridge/src/) | JNI-адаптер Rust |
+| [android](../android/) | WebView, жизненный цикл Android, камера и системный выбор файла |
+| [ui](../ui/) | Общая локальная страница без сетевых зависимостей |
+| [tests/ui](../tests/ui/) | Сценарии интерфейса и генератор демонстраций |
+
+## Windows x64
+
+Нужны Rust MSVC, Visual Studio Build Tools с C++ и Windows SDK, WebView2 Runtime. Для установщика добавьте NSIS в PATH. Команды выполняются из корня репозитория.
+
+```powershell
+cargo test --locked --release --workspace
+cargo build --locked --release -p velin-desktop
+makensis -INPUTCHARSET UTF8 windows/installer.nsi
+```
+
+Программа появится в `target/release/velin.exe`, установщик в `target/release/Velin-Setup-x64.exe`. Для GNU-сборки положите рядом с программой x64-версию WebView2Loader.dll из соответствующего пакета webview2-com-sys и передайте `-DGNU_LOADER` в makensis. Установщик бета-версии собран этим способом. Он устанавливает программу для текущего пользователя и при удалении оставляет хранилище на диске.
+
+Проверка загрузки WebView2 в интерактивной сессии Windows запускается отдельно.
+
+```powershell
+cargo test --locked --release -p velin-desktop bundled_webview -- --ignored
+```
+
+## macOS 12 или новее
+
+Нужны Xcode Command Line Tools и Rust. Скрипт создаёт универсальное приложение и образ с локальной подписью. Для распространения с Developer ID понадобятся сертификат и нотариальное заверение Apple.
+
+```bash
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+cargo test --release --locked
+bash macos/package.sh
+```
+
+Результат — `dist/Velin-macOS.dmg`. Первый тестовый образ в Releases собран кросс-компиляцией на Windows с локальными подписями срезов Mach-O. В нём проверены архитектуры и структура HFS+. Проверка запуска на настоящем Mac остаётся отдельной задачей.
+
+## Android
+
+См. [инструкции Android](../android/README.md). Для обновлений требуется тот же ключ подписи. Храните его отдельно от репозитория. Тестовая сборка и выпуск имеют разные идентификаторы приложения.
+
+## Интерфейс и документация
+
+Интерфейс встраивается в программу при сборке. Node нужен только для тестов интерфейса и создания GIF. В тестах используется заглушка нативного канала с вымышленными записями.
+
+```bash
+npm install --prefix tests/ui
+npm exec --prefix tests/ui -- playwright install chromium
+node tests/ui/test.cjs
+node tests/ui/demos.cjs
+```
+
+[GitHub Actions](../.github/workflows/build.yml) можно запустить вручную через **Actions → Build Velin → Run workflow**. Там собирается тестовый APK. Подписанный APK для обновлений создаётся отдельно. На GitHub не должны попадать пользовательские хранилища, CSV, ключи подписи и настройки устройств.
