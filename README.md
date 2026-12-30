@@ -87,7 +87,7 @@ Email и пароль уже стоят в форме для удобства. �
 
 ## Как перенести пароли из браузера
 
-Экспортируйте сохранённые записи в CSV через штатное меню браузера. См. инструкции для [Google Password Manager в Chrome](https://support.google.com/chrome/answer/13068232?hl=ru) и [Firefox](https://support.mozilla.org/ru/kb/eksport-dannyh-dlya-vhoda-iz-firefox).
+Экспортируйте сохранённые записи в CSV через штатное меню браузера. См. инструкции для [Google Password Manager в Chrome](https://support.google.com/chrome/answer/13068232?hl=ru) и [Firefox](https://support.mozilla.org/ru/kb/eksport-registracionnyh-dannyh-iz-firefox).
 
 В Velin откройте **Настройки → Импорт паролей из CSV**. Выберите файл, отметьте нужные строки или нажмите «Выбрать все». Поиск фильтрует список по названию, логину и сайту. Точные дубликаты пропускаются. Для записи с другим паролем создаётся отдельная карточка.
 

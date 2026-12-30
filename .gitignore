@@ -1,4 +1,7 @@
 /target/
+/macos/dmg/target/
+/dist/
+*.csv
 /Downloads/
 node_modules/
 .local/
