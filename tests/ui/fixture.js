@@ -13,7 +13,7 @@
   let sync = location.hash === '#connected' ? {url:'https://cloud.example/velin.bin',login:'alex'} : null;
   let next = 7;
   if(location.hash === '#notes') values['6']={name:'Steam',fields:[['Заметки','hello\r\nworld',true]]};
-  const platform = {os: location.hash.includes('android') ? 'android' : 'windows', hotkey:'Ctrl+Shift+Space', quick: location.hash === '#quick'};
+  const platform = {os: location.hash.includes('android') ? 'android' : location.hash.includes('macos') ? 'macos' : 'windows', hotkey:'Ctrl+Shift+Space', quick: location.hash === '#quick'};
   window.switchMode = quick => {
     platform.quick = quick;
     window.receive({event:quick ? 'quick' : 'normal'});
@@ -21,11 +21,13 @@
   // Test values only. Keep counters but never retain a submitted passphrase.
   const authMock = window.authMock = {creates:0, resizes:[], guides:[]};
   let enabled = false;
+  let tokenEnabled = false;
+  let idleMinutes = 5;
   let phoneId = null;
   let polls = 0;
   if(location.hash==='#android-client') sync={mode:'lan',url:'192.168.1.23',device:'abc1234522'};
   function state() {
-    return {exists, unlocked:auth, phone:!!phoneId,phoneId:auth?phoneId:null,sync:auth ? sync : null, entries: auth ? Object.entries(values).map(([id,e])=>({id,name:e.name,account:e.account,avatar:e.avatar,fields:e.fields.map(([label,_,secret])=>({label,secret}))})) : []};
+    return {exists, unlocked:auth, idleMinutes, phone:!!phoneId,phoneId:auth?phoneId:null,sync:auth ? sync : null, entries: auth ? Object.entries(values).map(([id,e])=>({id,name:e.name,account:e.account,avatar:e.avatar,fields:e.fields.map(([label,_,secret])=>({label,secret}))})) : []};
   }
   window.ipc = {postMessage(raw) {
     const message = JSON.parse(raw);
@@ -39,8 +41,18 @@
           authMock.guides.push(message.guide);
           return null;
         case 'resize': authMock.resizes.push({mode,height});return null;
-        case 'deviceStatus': return {available:true,enabled};
-        case 'enableDevice': enabled=true;return null;
+        case 'deviceStatus': return {available:true,enabled,tokenAvailable:true,tokenEnabled,persistent:platform.os!=='macos'};
+        case 'setIdle':idleMinutes=message.minutes;return {idleMinutes};
+        case 'autofillStatus':return {available:true,enabled:!!authMock.autofill};
+        case 'enableAutofill':authMock.autofill=true;return true;
+        case 'enableToken':
+          if(!master || ![1,2].includes(message.slot)) throw new Error('Missing token setup');
+          tokenEnabled=true;return null;
+        case 'disableToken':tokenEnabled=false;return null;
+        case 'unlockToken':auth=tokenEnabled;return state();
+        case 'enableDevice':
+          if(platform.os!=='android' && !master) throw new Error('No enrollment password');
+          enabled=true;return null;
         case 'disableDevice': enabled=false;return null;
         case 'approveDesktop': authMock.approved=enabled && auth;return null;
         case 'unlockDevice':auth=enabled;return state();

@@ -190,6 +190,7 @@ let cursor = 0;
 let noticeTimer;
 let touched = 0;
 let deviceLogin = { available: false, enabled: false };
+let autofill = {};
 let phoneTimer;
 let phoneView = null;
 let sizeObserver;
@@ -248,14 +249,20 @@ function clearSession() {
 async function start() {
   clearSession();
   try {
-    const [platform, state] = await Promise.all([request('platform'), request('state')]);
+    const [platform, state, login] = await Promise.all([
+      request('platform'), request('state'), request('deviceStatus').catch(error => {
+        if (error === cancelled) throw error;
+        return {};
+      })
+    ]);
     device = platform;
     vault = state;
+    deviceLogin = login || {};
     if (device.os === 'android') {
-      try { deviceLogin = await request('deviceStatus'); }
+      try { autofill = await request('autofillStatus') || {}; }
       catch (error) {
         if (error === cancelled) return;
-        deviceLogin = { available: false, enabled: false };
+        autofill = {};
       }
     }
     render();
@@ -543,31 +550,33 @@ function auth(join = '') {
   const creating = !vault.exists && !join;
   const lan = join === 'joinLan';
   const android = device.os === 'android';
+  const quickUnlock = vault.exists && deviceLogin.enabled;
   const title = creating ? 'Создайте хранилище' : lan ? 'Подключение по Wi-Fi' : join ? 'Подключить WebDAV' : 'Хранилище закрыто';
   app.innerHTML = `<section class="auth${creating ? ' setup' : ''}">
     ${device.quick ? tool('hide', 'close', 'Закрыть') : ''}
     <h1>${title}</h1>
     ${join ? `<p>${lan ? lanHelp : 'Укажите адрес существующего файла и введите его мастер-пароль.'}</p>` : ''}
     <form id="auth" autocomplete="off">
+      ${quickUnlock ? `<button class="primary" type="button" data-act="unlockDevice">${icon('shield')} ${deviceName()}</button>` : ''}
       ${lan && android ? `<button class="soft" type="button" data-act="scanQr">${icon('qr')} Сканировать QR-код</button>` : ''}
       ${lan ? lanInputs() : join ? cloudInputs() : ''}
       ${creating ? masterSetup() : secretInput('master', 'Мастер-пароль', 'off')}
       ${errorArea}
-      <button class="primary" type="submit">${icon(creating ? 'vault' : join ? 'sync' : 'lock')} ${creating ? 'Создать хранилище' : join ? 'Подключить' : 'Открыть'}</button>
-      ${vault.exists && android && deviceLogin.enabled ? `<button class="soft" type="button" data-act="unlockDevice">${icon('phone')} Отпечаток или код экрана</button>` : ''}
+      <button class="${quickUnlock ? 'soft' : 'primary'}" type="submit">${icon(creating ? 'vault' : join ? 'sync' : 'lock')} ${creating ? 'Создать хранилище' : join ? 'Подключить' : 'Открыть'}</button>
+      ${vault.exists && !android && deviceLogin.tokenEnabled ? `<button class="soft" type="button" data-act="unlockToken">${icon('key')} Войти с YubiKey</button>` : ''}
     </form>
     ${vault.exists ? !android && vault.phone ? `<button class="soft join" data-act="beginPhone">${icon('qr')} Войти с телефона</button>` : ''
       : join ? `<button class="link" data-act="create">${icon('back')} Создать новое</button>` :
       `<div class="open-existing" role="group" aria-labelledby="existing-title">
         <div id="existing-title">Уже есть хранилище?</div>
         <button class="soft" data-act="joinLan" aria-label="Подключить по Wi-Fi">${icon('wifi')} По Wi-Fi</button>
-        <button class="soft" data-act="join" aria-label="Открыть файл на WebDAV">${icon('cloud')} WebDAV</button>
+        <button class="soft" data-act="join" aria-label="Открыть файл на WebDAV">${icon('cloud')} VPS / WebDAV</button>
       </div>`}
     </section>`;
   const form = $('#auth');
   const input = $('#master');
   if (creating) setupPasswordFields(form, input);
-  focusInput(lan ? '#address' : join ? '#url' : '#master');
+  focusInput(quickUnlock ? '[data-act=unlockDevice]' : lan ? '#address' : join ? '#url' : '#master');
   resizeWindow('auth');
   form.onsubmit = event => {
     event.preventDefault();
@@ -600,7 +609,7 @@ function auth(join = '') {
 async function submit(form, action) {
   if (form.getAttribute('aria-busy') === 'true') return;
   form.setAttribute('aria-busy', 'true');
-  const controls = $$('button:enabled, input:enabled, textarea:enabled', form.closest('section.auth') || form);
+  const controls = $$('button:enabled, input:enabled, textarea:enabled, select:enabled', form.closest('section.auth') || form);
   controls.forEach(node => { node.disabled = true; });
   const area = $('.error', form);
   if (area) area.textContent = '';
@@ -999,31 +1008,50 @@ async function autoSync(manual = false) {
   }
 }
 
+const idleOptions = [[1,'1 минута'],[5,'5 минут'],[15,'15 минут'],[30,'30 минут'],[60,'1 час'],[240,'4 часа'],[480,'8 часов']];
+
 function settings() {
   const android = device.os === 'android';
+  const protection = `<div class="setting protection">
+    ${android ? deviceSettings() : `<h3>${icon('shield')} Защита</h3>
+      <p>Открывайте хранилище без повторного ввода мастер-пароля.</p>
+      <button class="soft methods" data-act="methods">${icon('key')} Способы входа</button>`}
+    <label class="choice">Автоблокировка
+      <select id="idle" aria-label="Автоблокировка при бездействии">${idleOptions.map(([n, label]) =>
+        `<option value="${n}" ${n === (vault.idleMinutes ?? 5) ? 'selected' : ''}>${label}</option>`).join('')}</select>
+    </label>
+    <p class="idle-hint">${android ? 'При выходе из приложения хранилище блокируется.' :
+      'Если закрыть окно или заблокировать экран, вход потребуется сразу.'}</p>
+  </div>`;
+  const actions = `<div class="setting setting-actions">
+    ${android ? '' : `<h3>${icon('field')} Перенос данных</h3>`}
+    ${android && autofill.available ? `<button class="soft" data-act="autofill">${icon('keyboard')} ${autofill.enabled ? 'Автозаполнение включено' : 'Автозаполнение Android'}</button>` : ''}
+    <button class="soft" data-act="import">${icon('download')} Импорт паролей из CSV</button>
+  </div>`;
   modal('Настройки', `
     <div class="settings-grid">
-      <div>
-        ${connectionPanel()}
-        ${android ? deviceSettings() : ''}
+      ${android ? protection + actions + connectionPanel() : `
+        ${connectionPanel()}${protection}${actions}
         <div class="setting">
-          <button class="soft" data-act="import">${icon('download')} Импорт паролей из CSV</button>
-        </div>
-      </div>
-      <div>
-        ${android ? '' : `<div class="setting">
           <h3>${icon('keyboard')} Быстрая вставка</h3>
-          <p>После вставки хранилище остаётся открытым. Для блокировки выберите «Заблокировать» в меню значка приложения.</p>
-          ${device.hotkeyError ? '<p class="warning">Сочетание занято. Выберите другое.</p>' : ''}
           <button class="soft keys" data-act="shortcut">${icon('edit')} ${kbd(device.hotkey)}</button>
+          ${device.hotkeyError ? '<p class="warning">Сочетание занято. Выберите другое.</p>' : ''}
         </div>`}
-        <div class="setting">
-          <h3>${icon('shield')} Защита</h3>
-          <p>Автоблокировка через 5 минут бездействия. Буфер обмена доступен другим приложениям. Через 30 секунд приложение попробует очистить его.</p>
-        </div>
-      </div>
     </div>
     ${errorArea}`, android ? '' : 'settings');
+  $('#idle').onchange = async event => {
+    const field = event.target;
+    const minutes = Number(field.value);
+    field.disabled = true;
+    try {
+      const saved = await request('setIdle', {minutes});
+      vault.idleMinutes = saved.idleMinutes;
+      alertUser('Время блокировки изменено');
+    } catch (error) {
+      field.value = vault.idleMinutes ?? 5;
+      handleError(error);
+    } finally { field.disabled = false; }
+  };
 }
 function connectionPanel() {
   const link = vault.sync;
@@ -1031,16 +1059,16 @@ function connectionPanel() {
   const client = link?.mode === 'lan';
   const header = host ? 'Раздача по Wi-Fi' : client ? 'Подключено по Wi-Fi' : link ? 'WebDAV' : 'Синхронизация';
   return `<div class="setting connection">
-    <h3>${icon(link && !host && !client ? 'cloud' : 'wifi')} ${header}</h3>
+    <h3>${icon(!link ? 'sync' : host || client ? 'wifi' : 'cloud')} ${header}</h3>
     ${!link ? `
-      <p>Используйте доверенную домашнюю сеть. Оба устройства должны быть разблокированы в Velin.</p>
+      <p>Хранилище на этом устройстве. Подключите другие устройства по Wi-Fi или через сервер.</p>
       <div class="link-options">
-        <button class="primary" data-act="hostLan">Раздавать по Wi-Fi</button>
-        <button class="soft" data-act="connectLan">Подключиться</button>
-      </div>
-      <button class="link subdued" data-act="connect">${icon('cloud')} Подключить WebDAV</button>` :
+        <button class="soft" data-act="hostLan">${icon('wifi')} Раздавать по Wi-Fi</button>
+        <button class="soft" data-act="connectLan">${icon('qr')} Подключиться по коду</button>
+        <button class="soft" data-act="connect">${icon('cloud')} Свой VPS или WebDAV</button>
+      </div>` :
       `${host ? `
-        <p>На другом устройстве выберите «По Wi-Fi» на первом экране. Оставьте оба хранилища открытыми в доверенной сети.</p>
+        <p>В той же сети откройте «По Wi-Fi» на другом устройстве и введите код.</p>
         ${link.addresses?.length > 1 ? `<label class="addresses">IP-адрес
           <select id="lan-address">${link.addresses.map(ip => `<option>${escapeText(ip)}</option>`).join('')}</select>
         </label>` : `<div class="addresses">${escapeText(link.url || 'Нет адреса локальной сети')}</div>`}
@@ -1062,29 +1090,102 @@ function connectionPanel() {
 function deviceSettings() {
   const { available, enabled } = deviceLogin;
   const linked = vault.sync?.mode === 'lan';
-  return `<div class="setting">
-    <h3>${icon('phone')} Отпечаток или код экрана</h3>
+  return `<h3>${icon('shield')} Отпечаток или код экрана</h3>
     ${available || enabled ? `
       <p>${enabled ? 'Вход на этом телефоне включён.' :
-        'Вход на этом телефоне можно разрешить без ввода мастер-пароля. Любой, кто пройдёт проверку Android, получит доступ к записям.'}</p>
+        'Любой, кто пройдёт проверку Android на этом телефоне, получит доступ к записям.'}</p>
       <button class="soft" data-act="${enabled ? 'disableDevice' : 'enableDevice'}">
         ${icon('shield')} ${enabled ? 'Отключить быстрый вход' : 'Включить быстрый вход'}
       </button>
       ${linked && enabled ? `<p class="approve-note">Сканируйте код входа только со своего компьютера. Сначала разрешите вход для этого телефона в настройках компьютера.</p>
         <button class="soft" data-act="approveDesktop">${icon('qr')} Подтвердить вход на компьютере</button>` : ''}` :
-      '<p>Для быстрого входа нужна блокировка экрана на Android 11 или новее.</p>'}
-  </div>`;
+      '<p>Для быстрого входа нужна блокировка экрана на Android 11 или новее.</p>'}`;
+}
+
+function deviceName() {
+  return device.os === 'android' ? 'Отпечаток или код экрана' : device.os === 'macos' ? 'Touch ID' : 'Windows Hello';
+}
+
+function unlockMethods() {
+  const { available, enabled, tokenAvailable, tokenEnabled, persistent } = deviceLogin;
+  const name = deviceName();
+  const system = device.os === 'macos' ? 'Подтверждайте вход отпечатком пальца.' : 'Вход по лицу, отпечатку пальца или PIN Windows.';
+  modal('Способы входа', `
+    <p>Мастер-пароль остаётся доступен. Дополнительные способы действуют только на этом компьютере.</p>
+    <div class="setting">
+      <h3>${icon('shield')} ${name}</h3>
+      <p>${available ? system : `Проверка ${name} недоступна на этом устройстве.`}
+        ${persistent === false && available ? 'Быстрый вход действует до выхода из программы.' : ''}</p>
+      ${available || enabled ? `<button class="soft" data-act="${enabled ? 'disableDevice' : 'enableDevice'}">${enabled ? 'Отключить' : 'Включить'} ${name}</button>` : ''}
+    </div>
+    <div class="setting">
+      <h3>${icon('key')} YubiKey</h3>
+      <p>${tokenAvailable ? 'Нужен слот с настроенным Challenge-Response. Рекомендуем подтверждение касанием.' : 'Для входа нужен YubiKey Manager CLI (ykman).'}</p>
+      ${tokenAvailable || tokenEnabled ? `<button class="soft" data-act="${tokenEnabled ? 'disableToken' : 'enableToken'}">${tokenEnabled ? 'Отключить YubiKey' : 'Подключить YubiKey'}</button>` : ''}
+    </div>
+    <div class="setting">
+      <h3>${icon('phone')} Вход с телефона</h3>
+      <p>${vault.phone ? 'Разрешён для привязанного телефона.' : 'Подключите телефон по Wi-Fi и разрешите вход в списке устройств.'}</p>
+    </div>
+    ${errorArea}
+    <button class="link return" data-act="settings">${icon('back')} Назад</button>`);
+}
+
+function enroll(action) {
+  const token = action === 'enableToken';
+  modal(token ? 'Подключить YubiKey' : deviceName(), `
+    <p>${token ? 'Подключите один YubiKey с настроенным слотом HMAC-SHA1. Коснитесь ключа, когда он замигает. Содержимое слота не изменится.' :
+      'Подтвердите мастер-пароль, затем пройдите системную проверку.'}</p>
+    <p class="warning">${token ? 'Человек с этим ключом и доступом к компьютеру сможет открыть хранилище.' :
+      'Любой, кто пройдёт эту системную проверку на компьютере, сможет открыть хранилище.'}</p>
+    <form id="enroll" autocomplete="off">
+      ${token ? '<label class="choice">Слот YubiKey<select id="token-slot"><option value="1">1</option><option value="2" selected>2</option></select></label>' : ''}
+      ${secretInput('enroll-master','Мастер-пароль','off')}
+      ${errorArea}
+      <div class="actions">
+        <button type="button" class="soft" data-act="methods">Назад</button>
+        <button type="submit" class="primary">Подтвердить</button>
+      </div>
+    </form>`);
+  const form = $('#enroll');
+  focusInput('#enroll-master');
+  form.onsubmit = event => {
+    event.preventDefault();
+    submit(form, async () => {
+      const input = $('#enroll-master');
+      const args = {master:input.value};
+      if (token) args.slot = Number($('#token-slot').value);
+      input.value = '';
+      const result = request(action, args);
+      args.master = '';
+      await result;
+      deviceLogin = await request('deviceStatus');
+      if (form.isConnected) unlockMethods();
+    });
+  };
+}
+
+function autofillSettings() {
+  modal('Автозаполнение Android', `
+    <p>${autofill.enabled ? 'Velin уже выбран в Android.' : 'Выберите Velin в настройках автозаполнения Android.'}</p>
+    <p>В поле входа нажмите Velin над клавиатурой или в системном меню. Проверьте получателя, откройте хранилище и выберите нужное поле.</p>
+    ${errorArea}
+    <div class="actions">
+      <button class="soft" data-act="settings">Назад</button>
+      ${autofill.enabled ? '' : '<button class="primary" data-act="enableAutofill">Выбрать в Android</button>'}
+    </div>`);
 }
 
 async function deviceAction(button) {
   const action = button.dataset.act;
-  if (action === 'unlockDevice') {
+  if (action === 'unlockDevice' || action === 'unlockToken') {
     return submit($('#auth'), async () => {
       vault = await request(action);
       render();
       autoSync();
     });
   }
+  if (device.os !== 'android' && action.startsWith('enable')) return enroll(action);
   const controls = $$('button:enabled', dialog);
   dialog.setAttribute('aria-busy', 'true');
   controls.forEach(node => { node.disabled = true; });
@@ -1095,7 +1196,7 @@ async function deviceAction(button) {
       alertUser('Вход на компьютере подтверждён');
     } else {
       deviceLogin = await request('deviceStatus');
-      if (button.isConnected) settings();
+      if (button.isConnected) device.os === 'android' ? settings() : unlockMethods();
     }
   } finally {
     dialog.removeAttribute('aria-busy');
@@ -1273,7 +1374,7 @@ function setupLan() {
   };
 }
 function setupCloud() {
-  modal('Подключить WebDAV', `<p>Укажите полный HTTPS-адрес нового файла в существующей папке. На других устройствах выберите этот файл при первом запуске.</p>
+  modal('Свой VPS или WebDAV', `<p>Укажите HTTPS-адрес файла, например https://vault.example.org/velin.bin. На сервер отправляется зашифрованная копия. Для входа используйте отдельный пароль сервера.</p>
     <form autocomplete="off">
       ${cloudInputs()}${errorArea}
       <div class="actions">
@@ -1530,6 +1631,12 @@ async function act(button) {
     case 'scanQr': return scanQr(button);
     case 'create': return auth();
     case 'passwordGuide': return request('passwordGuide', { guide: button.dataset.guide });
+    case 'methods': return unlockMethods();
+    case 'autofill': return autofillSettings();
+    case 'enableAutofill': return request('enableAutofill');
+    case 'enableToken':
+    case 'disableToken':
+    case 'unlockToken':
     case 'enableDevice':
     case 'disableDevice':
     case 'unlockDevice':

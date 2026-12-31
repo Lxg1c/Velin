@@ -2,7 +2,7 @@
 
 [Velin overview](../README.md) · [Security](../docs/security.en.md) · [Build guide](../docs/build.en.md) · [Russian guide](README.md)
 
-This guide covers Velin 0.1.5. The app interface is in Russian. Button and menu names below are English translations.
+This guide covers Velin 0.1.6. The app interface is in Russian. Button and menu names below are English translations.
 
 ## Install or update
 
@@ -30,7 +30,7 @@ If you already use Velin on another device, connect to that vault during setup. 
 
 Request a fresh code for each attempt. Velin asks for camera access only when you scan a code. [ZXing Core](https://github.com/zxing/zxing) processes frames on the phone. Velin saves no pictures to the gallery.
 
-If your vault already syncs through WebDAV, select **WebDAV** on the first screen and use the same HTTPS file address and master password.
+If your vault already syncs through WebDAV, select **VPS / WebDAV** on the first screen and use the same HTTPS file address and master password.
 
 ## Use your vault
 
@@ -39,6 +39,15 @@ If your vault already syncs through WebDAV, select **WebDAV** on the first scree
 - **Add a service icon.** In the service editor, tap **Add icon** or **Replace icon**. Choose a local PNG, JPEG or WebP file up to 4 MiB. Velin stores a smaller copy inside the encrypted entry.
 
 The Android file picker grants access only to the selected file. If you leave the picker open for 45 seconds, Velin locks and discards unsaved changes.
+
+## Fill a field from the keyboard
+
+1. Open Velin and choose **Settings → Android Autofill → Choose in Android**. Select Velin as the system autofill provider. This may replace the provider you currently use.
+2. Focus a login or password field in a supported app. Tap the Velin action. On Android 11+ a [compatible keyboard](https://developer.android.com/identity/autofill/ime-autofill) can display it above the keys. Android 8+ can also show a menu by the field.
+3. Check the recipient package and the actual address in the browser. The app supplies any displayed domain. Velin does not verify ownership of that domain.
+4. Authenticate with Android if enabled or enter your master password. Choose an account, select one field and confirm. Repeat for another field.
+
+The suggestion has no account details. Velin sends the selected value through Android without copying it to the clipboard. The picker has a separate 90-second limit. Android 12+ receives a request for an [ephemeral dataset](https://developer.android.com/reference/android/view/autofill/AutofillManager#EXTRA_AUTHENTICATION_RESULT_EPHEMERAL_DATASET). Older systems may keep the value for the rest of the autofill session. Some forms suppress suggestions. In that case, open the entry in Velin and copy the field manually.
 
 ## Unlock with Android
 
@@ -79,6 +88,6 @@ For a signed release, supply the signing variables through a secrets manager and
 | `VELIN_STORE_PASSWORD` | Keystore password |
 | `VELIN_KEY_ALIAS` | Signing key alias |
 | `VELIN_KEY_PASSWORD` | Signing key password |
-| `VELIN_VERSION_CODE` | Optional integer override. Version 0.1.5 defaults to 6. Increase it for each update. |
+| `VELIN_VERSION_CODE` | Optional integer override. Version 0.1.6 defaults to 7. Increase it for each update. |
 
 The signed APK is at `android/build/outputs/apk/release/android-release.apk`. Back up your signing key for future updates and keep the keystore and passwords outside the repository. An APK signed with your own key cannot update an official Velin installation.

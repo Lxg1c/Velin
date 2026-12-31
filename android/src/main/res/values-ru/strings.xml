@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qr_hint">Наведите камеру на QR-код Velin</string>
+    <string name="qr_unlock_hint">Отсканируйте QR-код разблокировки на своём компьютере</string>
+    <string name="qr_cancel">Отмена</string>
+    <string name="fill_title">Автозаполнение Velin</string>
+    <string name="fill_back">Назад</string>
+    <string name="fill_unavailable">Не удалось открыть настройки автозаполнения.</string>
+    <string name="fill_recipient">Получатель</string>
+    <string name="fill_domain">Сайт со слов приложения</string>
+    <string name="fill_caution">Подлинность приложения не проверена. Вставляйте данные, только если доверяете ему.</string>
+    <string name="fill_web_caution">Приложение сможет прочитать значение. Его связь с сайтом не подтверждена. Проверьте и приложение, и сайт.</string>
+    <string name="fill_device">Отпечаток или код экрана</string>
+    <string name="fill_password">Мастер-пароль</string>
+    <string name="fill_unlock">Открыть</string>
+    <string name="fill_error">Не удалось открыть хранилище. Проверьте мастер-пароль и повторите попытку.</string>
+    <string name="fill_no_vault">Сначала создайте или подключите хранилище в Velin.</string>
+    <string name="fill_working">Открываем хранилище…</string>
+    <string name="fill_search">Поиск сервисов и аккаунтов</string>
+    <string name="fill_empty">В хранилище пока нет записей.</string>
+    <string name="fill_no_matches">Подходящих аккаунтов нет</string>
+    <string name="fill_choose">Выберите одно поле</string>
+    <string name="fill_confirm">Передать это поле?</string>
+    <string name="fill_send">Вставить одно поле</string>
+    <string name="fill_failed">Не удалось вставить значение. Выберите Velin ещё раз.</string>
+</resources>

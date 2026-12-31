@@ -1,6 +1,13 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod bridge;
+#[cfg(target_os = "macos")]
+#[path = "macos_unlock.rs"]
+mod device_unlock;
+#[cfg(windows)]
+#[path = "windows_unlock.rs"]
+mod device_unlock;
+mod hardware;
 mod layout;
 #[cfg(windows)]
 #[path = "windows.rs"]
@@ -301,6 +308,11 @@ fn run() -> Result<(), Failure> {
         .with_window_icon(Some(icon))
         .build(&events)?;
     let layout = Layout::new(&window, dir.join("window.json"));
+    #[cfg(windows)]
+    {
+        use tao::platform::windows::WindowExtWindows;
+        device_unlock::set_owner(window.hwnd() as isize);
+    }
     platform::watch_session(&window);
     let view = bridge::webview(&window, dir.join("WebView"), events.create_proxy())?;
     let proxy = events.create_proxy();

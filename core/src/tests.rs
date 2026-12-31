@@ -91,6 +91,42 @@ fn roundtrip_and_lifecycle() {
 }
 
 #[test]
+fn idle_policy_is_local_authenticated_and_does_not_change_the_vault() {
+    let dir = tempdir().unwrap();
+    let mut engine = Engine::new(dir.path().into());
+    let create = json!({"cmd":"create","master":MASTER});
+    let unlock = json!({"cmd":"unlock","master":MASTER});
+    let setting = |minutes: u64| json!({"cmd":"setIdle","minutes": minutes});
+    assert!(engine.request(&setting(60)).is_err());
+    assert_eq!(engine.request(&create).unwrap()["idleMinutes"], 5);
+    let bytes = storage::read(&engine.path()).unwrap();
+    assert!(engine.enrollment_key("incorrect").is_err());
+    assert!(engine.enrollment_key(MASTER).is_ok());
+    for rejected in [0, 3, 10, 481, u64::MAX] {
+        assert!(engine.request(&setting(rejected)).is_err());
+    }
+    for accepted in [1, 5, 15, 30, 60, 240, 480] {
+        assert_eq!(
+            engine.request(&setting(accepted)).unwrap()["idleMinutes"],
+            accepted
+        );
+    }
+    assert_eq!(storage::read(&engine.path()).unwrap(), bytes);
+    engine.lock();
+    assert!(engine.enrollment_key(MASTER).is_err());
+    assert_eq!(engine.request(&unlock).unwrap()["idleMinutes"], 480);
+    engine.session.as_mut().unwrap().active = Instant::now() - Duration::from_secs(3600);
+    assert!(!engine.expire());
+    engine.session.as_mut().unwrap().active = Instant::now() - Duration::from_secs(480 * 60);
+    assert!(engine.expire());
+    let file = dir.path().join("idle.bin");
+    let mut data = storage::read(&file).unwrap();
+    *data.last_mut().unwrap() ^= 1;
+    std::fs::write(&file, data).unwrap();
+    assert_eq!(engine.request(&unlock).unwrap()["idleMinutes"], 5);
+}
+
+#[test]
 fn consecutive_field_reads_refresh_only_the_active_session() {
     let dir = tempdir().unwrap();
     let mut engine = Engine::new(dir.path().into());

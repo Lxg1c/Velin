@@ -1,0 +1,9 @@
+.env
+.env.*
+*.env
+*.key
+*.pem
+*.bin
+data/
+backup*/
+secrets/

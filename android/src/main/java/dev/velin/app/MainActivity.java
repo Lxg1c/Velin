@@ -21,9 +21,13 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.OpenableColumns;
+import android.provider.Settings;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.view.autofill.AutofillManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.webkit.CookieManager;
@@ -76,6 +80,7 @@ public final class MainActivity extends Activity {
     private boolean waitingForPermission;
     private volatile boolean resumed;
     private volatile DeviceJob current;
+    private long gestureUntil;
     private boolean scanningApproval;
     private ValueCallback<Uri[]> chooser;
     private DocumentKind selectedKind;
@@ -152,6 +157,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        gestureUntil = 0;
         resumed = false;
         // A system authentication dialog may briefly pause the activity.
         // No key operation is allowed until it is foreground and focused again.
@@ -294,6 +300,11 @@ public final class MainActivity extends Activity {
             main.post(() -> openGuide(sender, guide));
             return;
         }
+        AutofillCommand autofill = AutofillCommand.parse(text);
+        if (autofill != null) {
+            main.post(() -> autofillAction(sender, autofill));
+            return;
+        }
         String packet = nativeRequest(directory, text);
         if (sender != port) return;
         main.post(() -> {
@@ -327,6 +338,52 @@ public final class MainActivity extends Activity {
                 restart();
             }
         });
+    }
+
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_UP
+                && (event.getFlags() & (MotionEvent.FLAG_WINDOW_IS_OBSCURED
+                | MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED)) == 0) {
+            gestureUntil = SystemClock.elapsedRealtime() + 1500;
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getAction() == KeyEvent.ACTION_UP && (event.getKeyCode() == KeyEvent.KEYCODE_ENTER
+                || event.getKeyCode() == KeyEvent.KEYCODE_DPAD_CENTER
+                || event.getKeyCode() == KeyEvent.KEYCODE_SPACE)) {
+            gestureUntil = SystemClock.elapsedRealtime() + 1500;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    private void autofillAction(WebMessagePort sender, AutofillCommand command) {
+        if (sender != port) return;
+        try {
+            AutofillManager manager = getSystemService(AutofillManager.class);
+            boolean available = manager != null && manager.isAutofillSupported();
+            boolean enabled = available && manager.hasEnabledAutofillServices();
+            if (!command.enable) {
+                reply(sender, command.id, new JSONObject().put("available", available)
+                        .put("enabled", enabled), null);
+                return;
+            }
+            if (!available || !resumed || !hasWindowFocus() || !screenUnlocked()
+                    || chooser != null || scanId != 0 || current != null
+                    || gestureUntil <= SystemClock.elapsedRealtime()) {
+                reply(sender, command.id, null, getString(R.string.fill_unavailable));
+                return;
+            }
+            gestureUntil = 0;
+            if (!enabled) {
+                startActivity(new Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE,
+                        Uri.fromParts("package", getPackageName(), null)));
+            }
+            reply(sender, command.id, true, null);
+        } catch (RuntimeException | JSONException unavailable) {
+            reply(sender, command.id, null, getString(R.string.fill_unavailable));
+        }
     }
 
     private void openGuide(WebMessagePort sender, PasswordGuide guide) {

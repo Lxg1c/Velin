@@ -99,11 +99,19 @@ final class DeviceKey {
     void authenticate(Activity activity, String address, CancellationSignal cancel, Consumer<Boolean> done) {
         String title = record == null ? "Включить вход через Android"
                 : address == null ? "Открыть Velin на телефоне" : "Открыть Velin на компьютере";
+        prompt(activity, title, address == null ? null : "Адрес компьютера · " + address, cancel, done);
+    }
+
+    void authenticateFill(Activity activity, String recipient, CancellationSignal cancel, Consumer<Boolean> done) {
+        prompt(activity, activity.getString(R.string.fill_title), recipient, cancel, done);
+    }
+
+    private void prompt(Activity activity, String title, String subtitle, CancellationSignal cancel, Consumer<Boolean> done) {
         BiometricPrompt.Builder builder = new BiometricPrompt.Builder(activity)
                 .setTitle(title)
                 .setAllowedAuthenticators(AUTH)
                 .setConfirmationRequired(true);
-        if (address != null) builder.setSubtitle("Адрес компьютера · " + address);
+        if (subtitle != null) builder.setSubtitle(subtitle);
         builder.build().authenticate(new BiometricPrompt.CryptoObject(cipher), cancel,
                 activity.getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
             @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {

@@ -1,4 +1,4 @@
-# Velin 0.1.5 native bridge
+# Velin 0.1.6 native bridge
 
 The bundled page sends a JSON string through `window.ipc.postMessage` on desktop or `window.Velin.postMessage` on Android. Each request carries a numeric `id`, a command name in `cmd` and any arguments at the top level. Native code calls `window.receive` with an object containing the same `id`, an `ok` flag and either `data` or `error`. Mode changes and automatic locking arrive separately as events with `event` set to `quick`, `normal` or `locked`.
 
@@ -6,7 +6,7 @@ Never log request or response bodies. Editor input, CSV imports and individual f
 
 ## Session
 
-A worker owns one `velin_core::Engine` for the app's private data directory. Closing or minimizing the window, dismissing the picker and choosing Lock end the session. A successful desktop fill hides the picker and sends the `filled` event. The page clears its contents, the shell discards the destination and pending replies, and the native session remains unlocked. The next shortcut captures a new destination. The native shell calls `expire()` every two seconds to check the five-minute idle timeout and process pending LAN requests. Sync does not reset the idle timer.
+A worker owns one `velin_core::Engine` for the app's private data directory. Closing or minimizing the window, dismissing the picker and choosing Lock end the session. A successful desktop fill hides the picker and sends the `filled` event. The page clears its contents, the shell discards the destination and pending replies, and the native session remains unlocked. The next shortcut captures a new destination. The native shell calls `expire()` every two seconds to check the configured idle timeout and process pending LAN requests. Sync does not reset the idle timer.
 
 Desktop stores the main window's logical width, height and maximized state in `window.json` next to `hotkey.txt`. Compact windows keep separate dimensions. Missing or invalid settings fall back to 920 × 720, bounded by the current display's work area.
 
@@ -14,15 +14,16 @@ Desktop stores the main window's logical width, height and maximized state in `w
 | --- | --- |
 | `platform` | Returns `os`, `quick`, `hotkey` and `hotkeyError`. |
 | `hotkey` | Desktop only. Pass the new shortcut in `hotkey`. Returns updated platform information. |
-| `state` | Returns `exists`, `unlocked`, `entries`, `sync` and `phone`. An unlocked vault also includes `phoneId`. Entry summaries include the ID, revision, service name, account label, icon, conflict status, field labels and secrecy flags. Field values are omitted. |
+| `state` | Returns `exists`, `unlocked`, `entries`, `sync` and `phone`. An unlocked vault also includes `phoneId` and `idleMinutes`. Entry summaries include the ID, revision, service name, account label, icon, conflict status, field labels and secrecy flags. Field values are omitted. |
 | `resize` | Desktop only. Set `mode` to `auth`, `main` or `quick`. In `auth` mode, `height` is the content height in CSS pixels, limited to the available work area. |
 | `passwordGuide` | Opens one of two fixed sources in the external browser during setup. See the request format below. |
 | `create`, `unlock` | Pass the master password in `master`. Returns the vault state. |
 | `lock`, `touch`, `hide` | Lock the vault, reset the idle timer after user activity or hide the desktop window, respectively. |
+| `setIdle` | While unlocked, set `minutes` to 1, 5, 15, 30, 60, 240 or 480. The authenticated local setting defaults to 5 and stays out of sync. |
 
 ## First-run password guidance
 
-In 0.1.5 the user chooses and confirms a master password. The interface checks the confirmation locally and sends only `master` with `create`. The suggestion to use at least 15 characters and avoid repetitions and common sequences is advisory. The core accepts a nonblank master password of up to 4,096 UTF-8 bytes. The entry editor still has its own `generate` command.
+In 0.1.6 the user chooses and confirms a master password. The interface checks the confirmation locally and sends only `master` with `create`. The suggestion to use at least 15 characters and avoid repetitions and common sequences is advisory. The core accepts a nonblank master password of up to 4,096 UTF-8 bytes. The entry editor still has its own `generate` command.
 
 For `passwordGuide`, send exactly three keys in the order shown. Use the interface's `request` helper to get the compact JSON format expected on Android. The only valid `guide` values are the lowercase strings `owasp` and `itu`.
 
@@ -40,15 +41,17 @@ Native code maps `owasp` to OWASP ASVS 5.0.0 § 6.2 and `itu` to the ITU-T X.128
 {"id":1,"ok":true,"data":true}
 ```
 
-## Android unlock and desktop approval
+## Device unlock, autofill and desktop approval
 
 Desktop approval uses a one-time QR code valid for 90 seconds. It requires a paired Android phone and the desktop host on the same private network. The five-minute pairing code serves a different purpose. See the [Android instructions](../android/README.en.md) for setup.
 
 | Command | Arguments and result |
 | --- | --- |
-| `deviceStatus` | Android returns `available` and `enabled`. |
-| `enableDevice`, `disableDevice` | Enable or disable local unlock through Android system authentication. |
-| `unlockDevice` | Android requests system authentication and returns the unlocked vault state. |
+| `deviceStatus` | Returns `available` and `enabled`. Desktop adds `persistent`, `tokenAvailable` and `tokenEnabled`. |
+| `enableDevice`, `disableDevice` | Manage local system unlock while unlocked. Enabling on desktop also requires `master`. |
+| `unlockDevice` | Request system verification and return the unlocked state. |
+| `enableToken`, `disableToken`, `unlockToken` | Desktop YubiKey. Enabling requires `master` and a configured `slot` (1 or 2). The native worker runs ykman. |
+| `autofillStatus`, `enableAutofill` | Android only. Query `available` and `enabled`, or open the Android provider chooser. The native picker has separate JNI calls and cannot read field values through the page. |
 | `approveDesktop` | Android scans the request, checks the address and asks for user approval and system authentication. Returns `null`. The scanned payload and keys stay in native code on the phone. |
 | `enablePhone`, `disablePhone` | On the desktop host, pass a paired phone's ID in `device` to authorize it. Disabling removes that authorization. Both return the vault state. |
 | `beginPhone` | From the desktop lock screen, optionally pass `address`. Returns `qr`, `address`, `addresses` and `remaining` in seconds. |

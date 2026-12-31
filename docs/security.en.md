@@ -32,6 +32,16 @@ The optional **Password tips** panel checks the following on the device.
 
 The master password continues to work independently. Quick unlock provides another way to open the vault and does not enforce two-factor authentication.
 
+### Desktop sign-in methods
+
+Enrollment requires an open vault and your master password. Enable only the methods you trust. A person who can use an enrolled method on that computer can open the vault. The master password still opens a copied vault by itself. Desktop enrollment records stay on the device and do not sync.
+
+- **Windows Hello** uses the Microsoft Passport key storage provider. Velin asks for a non-exportable RSA key and uses OAEP with SHA-256 to protect the vault key. It checks the provider policy and tests decryption before saving the local binding in `windows-hello.v1`. Some Windows Hello providers do not support these operations. In that case enrollment fails.
+- **Touch ID** in the downloaded DMG uses a temporary [Secure Enclave](https://developer.apple.com/documentation/security/protecting-keys-with-the-secure-enclave) key for this process. Quitting discards the binding. Builds provisioned with the required Keychain access can use a persistent item restricted to the enrolled biometric set.
+- **YubiKey** requires a preconfigured [HMAC-SHA1 challenge-response slot](https://docs.yubico.com/software/yubikey/tools/ykman/OTP_Commands.html) and YubiKey Manager CLI. Use a dedicated slot with touch required. Connect one key and choose slot 1 or 2. Velin never programs a slot. It invokes `ykman otp calculate` with a random public challenge, derives a wrapping key from the response via HKDF-SHA256 and encrypts the vault key with ChaCha20-Poly1305. The local record is `yubikey.bin`. A copy of the response to that challenge can be reused. Protect the computer and the token. Disabling the feature cannot revoke copied records. The CLI must be installed under `Yubico\YubiKey Manager CLI` in Windows Program Files or as `/opt/homebrew/bin/ykman` or `/usr/local/bin/ykman` on macOS.
+
+The selected idle timeout (1 to 480 minutes, default 5) is authenticated separately in `idle.bin`. Missing or invalid settings revert to five minutes. It measures inactivity in Velin. Sync does not extend it.
+
 ### On Android
 
 On supported Android 11+ devices, [Android Keystore](https://developer.android.com/privacy-and-security/keystore) holds an AES-256 key. Velin uses it with GCM to encrypt the vault key. The app stores the IV, ciphertext and tag in `device.v1` in its private `no_backup` directory. [Each use](https://developer.android.com/identity/sign-in/biometric-auth#auth-per-use) requires a strong biometric or the device's screen lock credential. Android handles that prompt. Hardware support varies by device.
@@ -47,6 +57,10 @@ Anyone who can pass the system check can unlock the vault on that phone. Turning
 5. The host checks both files, the approved phone ID and the request lifetime. On success it closes the temporary session and resumes normal sync. Cancelling, locking or waiting for the timeout closes the request.
 
 Only approve a request you just started on your own computer. Do not send screenshots of the QR code. Malware that captures the wrapping key in memory could reuse it with a copy of the corresponding file. Revoking the phone, disabling approval or stopping host sharing removes local approval data. Existing copies elsewhere remain.
+
+### Android Autofill
+
+The service offers a generic action for a focused field. Opening it starts a separate, time-limited picker. Check the recipient and the real browser address before approving a field. A displayed web domain is supplied by the recipient and can be misleading. The selected value goes to Android and the receiving app. [See the Android guide](../android/README.en.md#fill-a-field-from-the-keyboard).
 
 ## Local sync
 
@@ -67,7 +81,7 @@ Network snapshots include vault records. Sync settings stay local. Optional WebD
 
 ## Limits of protection
 
-- **Desktop session.** A successful fill leaves the vault unlocked in memory for the next field. Anyone with access to the unlocked desktop can reopen it until it locks. The five-minute idle timer still runs while the picker is hidden. To lock immediately, choose **Lock** in the tray or menu bar, close the main window or dismiss the picker with Esc.
+- **Desktop session.** A successful fill leaves the vault unlocked in memory for the next field. Anyone with access to the unlocked desktop can reopen it until it locks. The configured idle timer still runs while the picker is hidden. To lock immediately, choose **Lock** in the tray or menu bar, close the main window or dismiss the picker with Esc.
 - **Compromised devices.** Malware in your session can record keystrokes, inspect memory or change the destination window. Lock the vault when you leave a device.
 - **Quick fill.** Windows checks the process, thread, window title and Win32 control. macOS uses Accessibility. Verify the site and target field yourself. Quick fill rejects control characters and line breaks.
 - **Clipboard.** Another app may read a value before Velin clears it. Clipboard history may retain earlier copies.

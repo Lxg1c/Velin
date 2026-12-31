@@ -1,11 +1,16 @@
 //! Android transport for the shared vault.
 use jni::{
     objects::{JByteArray, JClass, JString},
-    sys::{jboolean, jbyteArray, jlong, jstring},
+    sys::{jboolean, jbyteArray, jint, jlong, jstring},
     JNIEnv,
 };
 use serde_json::{json, Value};
-use std::{path::PathBuf, ptr, sync::Mutex};
+use std::{
+    path::PathBuf,
+    ptr,
+    sync::Mutex,
+    time::{Duration, Instant},
+};
 use velin_core::Engine;
 use zeroize::{Zeroize, Zeroizing};
 
@@ -197,9 +202,189 @@ pub extern "system" fn Java_dev_velin_app_MainActivity_nativeFinishDevice(
         .unwrap_or(ptr::null_mut())
 }
 
+// A fill has its own short-lived engine. It cannot inherit a WebView login,
+// unlock the main UI, run arbitrary requests, or export more than one field.
+struct FillSession {
+    owner: jlong,
+    started: Instant,
+    engine: Engine,
+}
+
+static FILL: Mutex<Option<FillSession>> = Mutex::new(None);
+
+fn open_fill(
+    slot: &mut Option<FillSession>,
+    dir: PathBuf,
+    owner: jlong,
+    credential: Zeroizing<Vec<u8>>,
+    device: bool,
+) -> Option<Zeroizing<String>> {
+    if owner <= 0 || credential.is_empty() {
+        return None;
+    }
+    let started = Instant::now();
+    *slot = None;
+    let mut engine = Engine::new(dir);
+    let mut state = if device {
+        if credential.len() != 32 {
+            return None;
+        }
+        engine.unlock_device(&credential).ok()?
+    } else {
+        let master = std::str::from_utf8(&credential).ok()?;
+        let mut req = json!({"cmd":"unlock", "master": master});
+        let result = engine.request(&req);
+        wipe_strings(&mut req);
+        result.ok()?
+    };
+    drop(credential);
+    let entries = state["entries"].as_array_mut()?;
+    for row in entries.iter_mut() {
+        row.as_object_mut()?.retain(|key, _| {
+            matches!(
+                key.as_str(),
+                "id" | "revision" | "name" | "account" | "fields"
+            )
+        });
+        for field in row["fields"].as_array_mut()? {
+            let label = Value::take(&mut field["label"]);
+            wipe_strings(field);
+            *field = label;
+        }
+    }
+    let wire = Zeroizing::new(serde_json::to_string(entries).ok()?);
+    wipe_strings(&mut state);
+    *slot = Some(FillSession {
+        owner,
+        started,
+        engine,
+    });
+    Some(wire)
+}
+
+fn take_field(
+    slot: &mut Option<FillSession>,
+    owner: jlong,
+    entry: &str,
+    revision: &str,
+    index: jint,
+) -> Option<Zeroizing<String>> {
+    if slot.as_ref()?.owner != owner {
+        return None;
+    }
+    // Consumed even on a bad revision, an expired request or a stale field.
+    let mut fill = slot.take()?;
+    if fill.started.elapsed() >= Duration::from_secs(90) {
+        return None;
+    }
+    fill.engine
+        .checked_field(entry, index.try_into().ok()?, Some(revision))
+        .ok()
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_velin_app_AutofillActivity_nativeOpen(
+    mut env: JNIEnv,
+    _: JClass,
+    directory: JString,
+    owner: jlong,
+    bytes: JByteArray,
+    device: jboolean,
+) -> jstring {
+    let mut open = || {
+        let dir = PathBuf::from(String::from(env.get_string(&directory).ok()?));
+        let credential = Zeroizing::new(env.convert_byte_array(&bytes).ok()?);
+        let mut slot = FILL.lock().ok()?;
+        let wire = open_fill(&mut slot, dir, owner, credential, device != 0)?;
+        env.new_string(wire.as_str()).ok().map(|s| s.into_raw())
+    };
+    open().unwrap_or(ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_velin_app_AutofillActivity_nativeTake(
+    mut env: JNIEnv,
+    _: JClass,
+    owner: jlong,
+    entry: JString,
+    revision: JString,
+    index: jint,
+) -> jstring {
+    let mut take = || {
+        let entry = String::from(env.get_string(&entry).ok()?);
+        let revision = String::from(env.get_string(&revision).ok()?);
+        let mut slot = FILL.lock().ok()?;
+        let value = take_field(&mut slot, owner, &entry, &revision, index)?;
+        env.new_string(value.as_str()).ok().map(|s| s.into_raw())
+    };
+    take().unwrap_or(ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_dev_velin_app_AutofillActivity_nativeClose(
+    _: JNIEnv,
+    _: JClass,
+    owner: jlong,
+) {
+    if let Ok(mut slot) = FILL.lock() {
+        if slot.as_ref().is_some_and(|session| session.owner == owner) {
+            *slot = None;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fill_is_isolated_bound_to_one_owner_and_consumed_once() {
+        let dir = std::env::temp_dir().join(format!("velin-fill-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let mut engine = Engine::new(dir.clone());
+        let password = "temporary test master 密码";
+        engine
+            .request(&json!({"cmd":"create", "master": password}))
+            .unwrap();
+        engine
+            .request(
+                &json!({"cmd":"save", "entry":null, "name":"Test", "account":"Home",
+            "fields":[{"label":"Mail", "secret":false, "value":"private@example.org"},
+                      {"label":"Custom", "secret":true, "value":"secret 🔐"}]}),
+            )
+            .unwrap();
+        let key = engine.device_material().unwrap();
+        engine.lock();
+        let mut slot = None;
+        let pass = || Zeroizing::new(password.as_bytes().to_vec());
+        let material = || Zeroizing::new(key.to_vec());
+        assert!(open_fill(&mut slot, dir.clone(), 1, Zeroizing::new(vec![1; 32]), true).is_none());
+        let result = open_fill(&mut slot, dir.clone(), 2, pass(), false).unwrap();
+        assert!(!result.contains("private@example.org") && !result.contains("secret"));
+        let list: Value = serde_json::from_str(&result).unwrap();
+        assert_eq!(list[0]["fields"], json!(["Mail", "Custom"]));
+        assert_eq!(list[0]["account"], "Home");
+        let id = list[0]["id"].as_str().unwrap();
+        let revision = list[0]["revision"].as_str().unwrap();
+        assert!(take_field(&mut slot, 1, id, revision, 1).is_none());
+        assert_eq!(
+            &*take_field(&mut slot, 2, id, revision, 1).unwrap(),
+            "secret 🔐"
+        );
+        assert!(take_field(&mut slot, 2, id, revision, 0).is_none());
+        open_fill(&mut slot, dir.clone(), 3, material(), true).unwrap();
+        assert!(take_field(&mut slot, 3, id, "stale", 0).is_none());
+        assert!(slot.is_none());
+        open_fill(&mut slot, dir.clone(), 4, material(), true).unwrap();
+        slot.as_mut().unwrap().started -= Duration::from_secs(91);
+        assert!(take_field(&mut slot, 4, id, revision, 0).is_none());
+        assert!(slot.is_none());
+        assert_eq!(
+            engine.request(&json!({"cmd":"state"})).unwrap()["unlocked"],
+            false
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn copy_does_not_send_field_to_webview() {

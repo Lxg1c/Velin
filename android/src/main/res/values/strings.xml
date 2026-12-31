@@ -1,6 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="qr_hint">Наведите камеру на QR-код Velin</string>
-    <string name="qr_unlock_hint">Отсканируйте QR-код разблокировки на своём компьютере</string>
-    <string name="qr_cancel">Отмена</string>
+    <string name="qr_hint">Point the camera at the Velin QR code</string>
+    <string name="qr_unlock_hint">Scan the unlock QR code on your computer</string>
+    <string name="qr_cancel">Cancel</string>
+    <string name="fill_brand" translatable="false">Velin</string>
+    <string name="fill_title">Velin Autofill</string>
+    <string name="fill_back">Back</string>
+    <string name="fill_unavailable">Could not open Autofill settings.</string>
+    <string name="fill_recipient">Recipient</string>
+    <string name="fill_domain">Reported website</string>
+    <string name="fill_caution">App identity unverified. Only fill if you trust this app.</string>
+    <string name="fill_web_caution">This app can read the field. Its link to the website is unverified. Check both before filling.</string>
+    <string name="fill_device">Fingerprint or screen lock</string>
+    <string name="fill_password">Master password</string>
+    <string name="fill_unlock">Unlock</string>
+    <string name="fill_error">Could not unlock this vault. Check the master password and try again.</string>
+    <string name="fill_no_vault">Set up a vault in Velin first.</string>
+    <string name="fill_working">Opening vault…</string>
+    <string name="fill_search">Search services and accounts</string>
+    <string name="fill_empty">No entries in this vault.</string>
+    <string name="fill_no_matches">No matching accounts</string>
+    <string name="fill_choose">Choose one field</string>
+    <string name="fill_confirm">Send this field?</string>
+    <string name="fill_send">Fill one field</string>
+    <string name="fill_failed">Could not fill this field. Select Velin again.</string>
 </resources>

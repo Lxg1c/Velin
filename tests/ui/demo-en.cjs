@@ -62,23 +62,31 @@ module.exports = function translateDemo() {
    'Закрыть':'Close',
    'Быстрая вставка':'Quick fill',
    'Проверьте, кому передаёте данные.':'Check the destination before filling.',
-   'После вставки хранилище остаётся открытым. Для блокировки выберите «Заблокировать» в меню значка приложения.':
-     'The vault stays unlocked after a fill. To lock it, choose Lock from the tray or menu bar icon.',
+   'Открывайте хранилище без повторного ввода мастер-пароля.':'Unlock your vault without retyping the master password.',
+   'Перенос данных':'Import',
+   'Подключиться по коду':'Connect with a code',
+   'Любой, кто пройдёт проверку Android на этом телефоне, получит доступ к записям.':'Anyone who passes Android verification on this phone can access your entries.',
+   'Способы входа':'Unlock options',
+   'Автоблокировка':'Auto-lock',
+   'Автоблокировка при бездействии':'Lock after inactivity',
+   '1 минута':'1 minute','5 минут':'5 minutes','15 минут':'15 minutes','30 минут':'30 minutes',
+   '1 час':'1 hour','4 часа':'4 hours','8 часов':'8 hours',
+   'При выходе из приложения хранилище блокируется.':'Leaving the app locks the vault.',
+   'Если закрыть окно или заблокировать экран, вход потребуется сразу.':'Closing the window or locking your screen locks the vault immediately.',
+   'Автозаполнение Android':'Android Autofill',
 
    'Настройки':'Settings',
    'Защита':'Security',
-   'Автоблокировка через 5 минут бездействия. Буфер обмена доступен другим приложениям. Через 30 секунд приложение попробует очистить его.':
-     'The vault locks after 5 minutes of inactivity. Other apps can read the clipboard. Velin tries to clear it after 30 seconds.',
    'Синхронизация':'Sync',
    'Синхронизировать':'Sync now',
-   'Используйте доверенную домашнюю сеть. Оба устройства должны быть разблокированы в Velin.':
-     'Use a trusted home network. Keep Velin unlocked on both devices.',
+   'Хранилище на этом устройстве. Подключите другие устройства по Wi-Fi или через сервер.':
+     'Your vault is on this device. Connect other devices over Wi-Fi or through a server.',
    'Раздавать по Wi-Fi':'Share over Wi-Fi',
    'Подключиться':'Connect',
-   'Подключить WebDAV':'Connect to WebDAV',
+   'Свой VPS или WebDAV':'Use a VPS or WebDAV',
    'Раздача по Wi-Fi':'Sharing over Wi-Fi',
-   'На другом устройстве выберите «По Wi-Fi» на первом экране. Оставьте оба хранилища открытыми в доверенной сети.':
-     'On the other device, select Wi-Fi on the first screen. Keep both vaults unlocked on a trusted network.',
+   'В той же сети откройте «По Wi-Fi» на другом устройстве и введите код.':
+     'On the other device, use the same network, choose Wi-Fi and enter the code.',
    'Показать код':'Show code',
    'Остановить раздачу':'Stop sharing',
    'Добавить устройство':'Add device',

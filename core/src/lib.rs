@@ -26,6 +26,14 @@ type Result<T> = std::result::Result<T, String>;
 const LOCKED: &str = "Хранилище заблокировано.";
 const BAD: &str = "Некорректный запрос.";
 const IDLE: Duration = Duration::from_secs(300);
+const IDLE_TAG: &[u8; 8] = b"VIDLE001";
+
+fn idle_period(minutes: u64) -> Result<Duration> {
+    match minutes {
+        1 | 5 | 15 | 30 | 60 | 240 | 480 => Ok(Duration::from_secs(minutes * 60)),
+        _ => Err("Выберите время автоблокировки из списка.".into()),
+    }
+}
 
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
@@ -43,6 +51,7 @@ struct Session {
     key: Key,
     local: Local,
     active: Instant,
+    idle: Duration,
     host: Option<lan::Host>,
     pending: Option<import::Import>,
 }
@@ -93,7 +102,7 @@ impl Engine {
         if self
             .session
             .as_ref()
-            .is_some_and(|s| s.active.elapsed() >= IDLE)
+            .is_some_and(|s| s.active.elapsed() >= s.idle)
         {
             self.lock();
             true
@@ -168,7 +177,7 @@ impl Engine {
                 .as_ref()
                 .filter(|_| approval::available(&self.dir));
             json!({"exists":true,"unlocked":true,"entries":s.local.vault.list(),"sync":sync,
-                "phoneId":phone, "phone":phone.is_some()})
+                "phoneId":phone, "phone":phone.is_some(), "idleMinutes":s.idle.as_secs()/60})
         } else {
             let exists = self.path().try_exists().unwrap_or(true);
             json!({"exists":exists,"unlocked":false,"entries":[],"sync":null,
@@ -242,6 +251,12 @@ impl Engine {
 
     fn install(&mut self, guard: File, key: Key, local: Local) {
         self.waiting = None;
+        // Keep this preference local, authenticated and independent of vault sync.
+        // A missing file, old vault or damaged setting restores the short timeout.
+        let idle = storage::read(&self.dir.join("idle.bin"))
+            .and_then(|bytes| key.open::<u64>(IDLE_TAG, &bytes))
+            .and_then(idle_period)
+            .unwrap_or(IDLE);
         let host = match &local.lan {
             Some(lan::Link::Host { devices, .. }) => lan::Host::start(devices).ok(),
             _ => None,
@@ -251,6 +266,7 @@ impl Engine {
             key,
             local,
             active: Instant::now(),
+            idle,
             host,
             pending: None,
         });
@@ -260,6 +276,18 @@ impl Engine {
     pub fn device_material(&mut self) -> Result<Zeroizing<[u8; 32]>> {
         self.expire();
         Ok(self.session.as_ref().ok_or(LOCKED)?.key.material().clone())
+    }
+
+    /// Proof of the original password is required before enrolling a new
+    /// desktop unlock method. An unattended session is not sufficient.
+    pub fn enrollment_key(&mut self, master: &str) -> Result<Zeroizing<[u8; 32]>> {
+        self.expire();
+        let session = self.session.as_ref().ok_or(LOCKED)?;
+        let supplied = Key::derive(master, *session.key.salt())?;
+        if !bool::from(supplied.material().ct_eq(session.key.material().as_ref())) {
+            return Err("Неверный мастер-пароль.".into());
+        }
+        self.device_material()
     }
 
     /// Called only by the OS bridge after it unwraps a key for this installation.
@@ -368,6 +396,18 @@ impl Engine {
         let s = self.session.as_mut().ok_or(LOCKED)?;
         let revision = req["revision"].as_str();
         match cmd {
+            "setIdle" => {
+                let minutes = req["minutes"].as_u64().ok_or(BAD)?;
+                let idle = idle_period(minutes)?;
+                storage::write(
+                    &self.dir.join("idle.bin"),
+                    &s.key.seal(IDLE_TAG, &minutes)?,
+                    false,
+                )?;
+                s.idle = idle;
+                s.active = Instant::now();
+                return Ok(json!({"idleMinutes":minutes}));
+            }
             "touch" | "generate" | "edit" => {
                 s.active = Instant::now();
                 return match cmd {

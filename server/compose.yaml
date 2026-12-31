@@ -1,0 +1,37 @@
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      VELIN_DOMAIN: ${VELIN_DOMAIN:?Specify a public hostname in .env}
+      VELIN_PASSWORD_HASH: ${VELIN_PASSWORD_HASH:?Generate a Caddy bcrypt hash}
+      VELIN_PROXY_TOKEN: ${VELIN_PROXY_TOKEN:?Generate a separate proxy token}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [default, private]
+    depends_on: [vault]
+  vault:
+    image: node:24-alpine
+    command: ["node", "/app/server.mjs"]
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    environment:
+      VELIN_PROXY_TOKEN: ${VELIN_PROXY_TOKEN:?Generate a separate proxy token}
+    volumes:
+      - ./server.mjs:/app/server.mjs:ro
+      - ./data:/data
+    networks: [private]
+networks:
+  private:
+    internal: true
+volumes:
+  caddy_data:
+  caddy_config:

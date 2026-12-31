@@ -3,6 +3,8 @@ plugins {
 }
 
 dependencies {
+    implementation 'androidx.autofill:autofill:1.1.0'
+    compileOnly 'androidx.annotation:annotation:1.1.0'
     implementation 'com.google.zxing:core:3.5.4'
     testImplementation 'junit:junit:4.13.2'
 }
@@ -18,8 +20,8 @@ android {
         applicationId 'dev.velin.app'
         minSdk 26
         targetSdk 35
-        versionCode = (System.getenv('VELIN_VERSION_CODE') ?: '6').toInteger()
-        versionName '0.1.5'
+        versionCode = (System.getenv('VELIN_VERSION_CODE') ?: '7').toInteger()
+        versionName '0.1.6'
     }
 
     sourceSets {

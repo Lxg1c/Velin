@@ -1,0 +1,24 @@
+{
+	admin off
+	persist_config off
+	log default {
+		exclude http.log.access http.log.error
+	}
+}
+
+https://{$VELIN_DOMAIN} {
+	route {
+		basic_auth bcrypt {
+			velin {$VELIN_PASSWORD_HASH}
+		}
+		reverse_proxy /velin.bin vault:8080 {
+			header_up -Authorization
+			header_up X-Velin-User {http.auth.user.id}
+			header_up X-Velin-Proxy {env.VELIN_PROXY_TOKEN}
+			transport http {
+				keepalive off
+			}
+		}
+		respond 404
+	}
+}

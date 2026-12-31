@@ -23,7 +23,14 @@ const assert = require('node:assert/strict');
    assert.ok(Math.abs((pane.x+pane.width/2)-(block.x+block.width/2))<1);
    assert.ok(Math.abs((pane.y+pane.height/2)-(block.y+block.height/2))<1);
  };
+ const fullRows=async()=>{
+   const widths=await page.locator('dialog .setting > button, dialog .link-options > button').evaluateAll(nodes=>
+     nodes.map(el=>[el.dataset.act,el.offsetWidth,el.parentElement.clientWidth]));
+   assert.ok(widths.length>0);
+   for(const [name,width,parent] of widths) assert.ok(Math.abs(width-parent)<=1,name+' should fill its row');
+ };
  const settingsFit=async()=>{
+   await fullRows();
    assert.ok(await page.locator('dialog.settings').evaluate(el=>
      el.scrollHeight<=el.clientHeight && el.scrollWidth<=el.clientWidth));
  };
@@ -355,6 +362,10 @@ const assert = require('node:assert/strict');
  await open('android-client',360,690);
  await page.waitForSelector('#sync:enabled');
  await act('settings');
+ await fullRows();
+ await act('autofill');await act('enableAutofill');
+ assert.equal((await authStats()).autofill,true);
+ await page.click('dialog [data-act=settings]');
  assert.equal(await page.locator('[data-act=approveDesktop]').count(),0);
  await act('enableDevice');
  await act('approveDesktop');
@@ -370,6 +381,32 @@ const assert = require('node:assert/strict');
  await act('dismiss');await act('lock');await noAutofill();
  assert.equal(await page.locator('[data-act=unlockDevice]').count(),0);
  console.log('optional Android device authentication and approval OK');
+ for(const [os,name] of [['windows','Windows Hello'],['macos','Touch ID']]){
+   await open(os,920,720);
+   await act('settings');await settingsFit();
+   await page.selectOption('#idle','240');
+   await page.waitForSelector('#idle:enabled');
+   await act('methods');
+   await fullRows();
+   assert.ok((await page.innerText('dialog')).includes(name));
+   await act('enableDevice');
+   await page.fill('#enroll-master','fixture');
+   await page.click('#enroll .primary');
+   await act('enableToken');
+   assert.equal(await page.inputValue('#token-slot'),'2');
+   await page.fill('#enroll-master','fixture');
+   await page.click('#enroll .primary');
+   await page.waitForSelector('[data-act=disableToken]');
+   await act('dismiss');await act('lock');
+   await noAutofill();await act('unlockDevice');
+   await act('settings');assert.equal(await page.inputValue('#idle'),'240');
+   await act('dismiss');await act('lock');await act('unlockToken');
+   await act('settings');await act('methods');await act('disableToken');await act('disableDevice');
+   await page.waitForSelector('[data-act=enableDevice]');
+   await act('dismiss');await act('lock');await noAutofill();
+   assert.equal(await page.locator('[data-act=unlockDevice],[data-act=unlockToken]').count(),0);
+ }
+ console.log('desktop system verification, token choices and idle settings OK');
  await open('normal');
  await act('settings');await act('hostLan');
  await act('enablePhone');await page.click('dialog form .primary');

@@ -48,11 +48,11 @@ button {
   border-radius: 12px;
   transition: background .16s, color .16s, transform .15s, box-shadow .15s;
 }
-button:active:not(:disabled) { transform: scale(.965) }
+button:active:not(:disabled) { transform: scale(.98) }
 button:disabled { opacity: .6; cursor: default }
 button:focus-visible, .recorder:focus-visible { outline: 2px solid var(--aqua); outline-offset: -2px }
 h1, h2, h3, p { margin: 0; overflow-wrap: anywhere }
-h1, h2, h3 { font-weight: 630; line-height: 1.22; letter-spacing: -.025em }
+h1, h2, h3 { font-weight: 640; line-height: 1.22; letter-spacing: -.018em }
 h1 { font-size: 23px }
 h2 { font-size: 22px }
 h3 { font-size: 16px }
@@ -72,8 +72,9 @@ svg { flex-shrink: 0; display: block }
 }
 .glass, dialog.glass {
   border-radius: 20px;
-  background: #1b2233;
+  background: linear-gradient(152deg, #1e273b, #192133 75%);
   border: 1px solid var(--line);
+  box-shadow: inset 0 1px #ffffff08, 0 6px 20px #070d1d1a;
 }
 .scroll, dialog {
   overflow: auto;
@@ -92,7 +93,7 @@ svg { flex-shrink: 0; display: block }
   flex: 0 0 38px;
 }
 .primary, .soft, .danger {
-  min-height: 42px;
+  min-height: 44px;
   padding: 10px 18px;
   font-size: 14px;
   font-weight: 600;
@@ -142,7 +143,8 @@ body[data-mode=auth] #app { padding: 0; scrollbar-width: thin }
 .auth > .tool + h1 { padding-inline: 24px }
 .auth p { margin: 8px auto 16px; max-width: 360px; font-size: 14px; line-height: 1.44 }
 .auth .primary { min-height: 44px; font-size: 15px; width: 100% }
-.auth > .link { margin: 8px -9px -6px; max-width: calc(100% + 18px) }
+.auth > .link { margin: 8px 0 -6px }
+.auth > .link, #phone-code > .link, #pairing > .soft, .setting > button, dialog .return { width: 100% }
 .auth .join { margin-top: 10px; min-height: 44px; width: 100% }
 .auth .icon { width: 18px; height: 18px }
 .setup.auth { padding: 22px 24px }
@@ -217,7 +219,7 @@ body[data-mode=auth] #app { padding: 0; scrollbar-width: thin }
   font-size: 13px;
 }
 #existing-title::before, #existing-title::after { content: ''; height: 1px; background: var(--line); flex: 1 }
-.open-existing .soft { min-height: 44px }
+.open-existing .soft { min-height: 44px; padding-inline: 8px; gap: 6px }
 .auth .input-row .tool { height: 44px; width: 44px; flex-basis: 44px }
 .auth .input-row { padding-right: 1px }
 .auth .input-row:has([aria-invalid=true]) { border-color: var(--warning) }
@@ -407,7 +409,7 @@ small { color: var(--muted); margin-top: 2px; font-size: 13px }
 .value { color: #f4fcff; line-height: 1.4; letter-spacing: 2.5px; font-size: 16px; overflow: hidden; white-space: nowrap; margin-top: 3px }
 .value.exposed { letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 15px/1.49 Consolas, monospace }
 #detail.placeholder { padding-block: 16px; overflow: auto }
-.empty { flex: none; margin: auto; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px }
+.empty { flex: none; margin: auto; width: min(100%, 400px); display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px }
 .empty p { max-width: 320px; text-wrap: balance }
 .empty > span {
   width: 74px;
@@ -418,7 +420,7 @@ small { color: var(--muted); margin-top: 2px; font-size: 13px }
   margin-bottom: 9px;
 }
 .empty .icon { width: 38px; height: 38px }
-.empty button { margin-top: 14px }
+.empty button { margin-top: 14px; width: 100% }
 .empty button .icon { width: 18px; height: 18px }
 
 dialog::backdrop { background: #06091b99; backdrop-filter: blur(7px); -webkit-backdrop-filter: blur(7px) }
@@ -428,21 +430,25 @@ dialog.glass {
   max-width: none;
   padding: 24px 26px 26px;
   max-height: calc(100% - 32px);
-  background: linear-gradient(140deg, #23304aeF, #12182df7);
+  background: linear-gradient(145deg, #202d43f7, #161f33fa 74%);
+  box-shadow: inset 0 1px #ffffff0a, 0 22px 56px #050a1c55;
 }
 dialog[open] { animation: rise .2s ease-out }
 @keyframes rise { from { opacity: 0; transform: translateY(8px) scale(.98) } }
 dialog header { justify-content: space-between; margin-bottom: 18px }
-dialog header .tool { margin-right: -6px }
+dialog header .tool { margin-right: -4px; background: #e2f0ff0a; border-radius: 50% }
 dialog p { font-size: 14px; margin-bottom: 14px }
-.actions { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-top: 8px }
-.actions .primary { margin-left: auto }
+.actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; margin-top: 8px }
+.actions > button { padding-inline: 8px; overflow-wrap: anywhere }
+@media (max-width: 368px) {
+  .actions { grid-auto-flow: row }
+}
 dialog.editor { width: min(540px, 100% - 24px) }
 .entry-head { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 12px }
 @media (max-width: 555px) {
   .entry-head { grid-template-columns: minmax(0, 1fr) }
 }
-.editor .link { align-self: flex-start }
+.avatar-editor .link { flex: 1 }
 .edit-field { display: flex; flex-direction: column; gap: 8px; padding: 13px; background: #d3ddff0a; border-radius: 18px }
 .field-head { display: flex; align-items: center; gap: 10px }
 .field-head .field-name {
@@ -457,23 +463,53 @@ dialog.editor { width: min(540px, 100% - 24px) }
 .field-head .tool { border-radius: 50%; width: 31px; height: 31px; flex-basis: 31px }
 .field-head .icon { width: 16px; height: 16px }
 .sensitive { display: flex; align-items: center; color: var(--muted); font-size: 13px; gap: 6px; cursor: pointer }
-.setting + .setting, .settings-grid > div + div { border-top: 1px solid var(--line); margin-top: 19px; padding-top: 19px }
+.setting + .setting { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 18px }
+.settings-grid .setting { min-width: 0 }
+.settings-grid .setting p { text-wrap: pretty }
+.settings-grid .soft { min-height: 46px; gap: 10px }
+.settings-grid .soft .icon { width: 18px; height: 18px; color: #c9d7ed }
 @media (min-width: 760px) {
   dialog.settings { width: min(810px, 100% - 40px) }
-  .settings .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px }
-  .settings .settings-grid > div + div { border: 0; margin: 0; padding: 0 0 0 24px; border-left: 1px solid var(--line) }
+  .settings .settings-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 48px;
+    background: linear-gradient(var(--line), var(--line)) center / 1px 100% no-repeat;
+  }
+  .settings-grid .protection { margin-top: 0; border-top: 0; padding-top: 0 }
+  .settings .setting > h3 + p { min-height: 3.1em }
 }
-.setting h3 { display: flex; gap: 10px; align-items: center; margin-bottom: 10px }
+.setting h3 { display: flex; gap: 10px; align-items: center; margin-bottom: 12px }
 .setting h3 .icon { color: var(--aqua) }
+.setting-actions, .link-options { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px }
+.setting-actions { align-content: start }
+.setting-actions h3 { margin-bottom: 2px }
+.settings-grid .keys { gap: 5px }
+.choice { display: flex; gap: 10px; align-items: center; justify-content: space-between; font-size: 14px; flex-wrap: wrap }
+.choice select {
+  color: var(--text); background: #252f44; min-height: 42px; font: inherit;
+  padding: 6px 10px; border-radius: 12px; border: 1px solid var(--line);
+}
+.choice select:focus-visible { outline: 2px solid var(--aqua) }
+.protection .choice { margin-top: 14px; font-weight: 550 }
+.setting p.idle-hint { margin: 10px 0 0; font-size: 13px; line-height: 1.5 }
+dialog .return { margin-top: 12px }
+@media (pointer: coarse) {
+  .choice select, .settings-grid .soft, .setting > button, .actions button { min-height: 48px }
+}
+@media (max-width: 360px) {
+  .open-existing .soft { font-size: 13px; padding-inline: 4px }
+  .choice { gap: 5px }
+  .choice select { padding-inline: 6px }
+}
 .setting .keys .icon { width: 16px; height: 16px; margin-right: 8px }
-.setting:last-of-type p { margin: 0 }
-.link-options { display: flex; flex-wrap: wrap; gap: 8px }
-.link-options > button { flex-grow: 1; padding-inline: 12px }
-.connection .subdued { display: flex; margin: 7px 0 -7px -8px }
+.setting p:last-child { margin-bottom: 0 }
+.connection .subdued { display: flex; margin: 7px 0 -7px }
 .connection h4 { margin: 15px 0 0; font-size: 14px; font-weight: 550 }
 .connection .device { display: flex; align-items: center; justify-content: space-between; font-size: 14px }
 .connection small { margin-top: 10px }
 .addresses { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; color: var(--aqua) }
+.connection label.addresses { justify-content: space-between; color: var(--text); font-weight: 550; font-size: 14px }
 .addresses select { padding: 6px 9px; border: 1px solid var(--line); background: #222c44; border-radius: 9px; color: var(--text); font: inherit }
 #pairing { text-align: center }
 #pairing canvas { max-width: min(226px, 100%); background: #fff; image-rendering: pixelated; border-radius: 12px }
@@ -555,6 +591,11 @@ dialog.import { width: min(560px, 100% - 24px) }
 }
 @media (min-width: 706px) and (max-height: 665px) {
   .directory .service { padding-block: 6px }
+  dialog.settings { padding-block: 16px }
+  .settings header { margin-bottom: 12px }
+  .settings .setting:nth-child(n+3) { margin-top: 12px; padding-top: 12px }
+  .settings .connection h4 { margin-top: 10px }
+  .settings .connection small { margin-top: 6px }
 }
 @media (max-width: 705px) {
   .panes { grid-template-columns: minmax(0,1fr) }
@@ -570,7 +611,9 @@ dialog.import { width: min(560px, 100% - 24px) }
   #sync span { display: none }
   .auth { padding: 23px 21px }
   dialog.glass { padding: 19px 18px 22px }
-  .setting + .setting, .settings-grid > div + div { margin-top: 15px; padding-top: 15px }
+  .settings-grid .setting p { font-size: 13px; line-height: 1.5 }
+  .settings-grid .setting-actions, .settings-grid .link-options { gap: 8px }
+  .setting + .setting { margin-top: 15px; padding-top: 15px }
   .directory .search { margin: 0 6px 10px }
   .field-head { gap: 7px }
   .edit-field { padding: 10px }

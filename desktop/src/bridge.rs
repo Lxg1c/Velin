@@ -1,7 +1,7 @@
-use crate::Message;
+use crate::{Message, device_unlock, hardware};
 use serde_json::{Value, json};
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering},
@@ -146,7 +146,99 @@ pub enum Reply {
     },
 }
 
-fn process(engine: &mut Engine, id: u64, req: &Value) -> Reply {
+fn unlock_action(
+    engine: &mut Engine,
+    dir: &Path,
+    req: &Value,
+    cmd: &str,
+    current: &dyn Fn() -> bool,
+) -> Result<Value, String> {
+    let bad = "Некорректный запрос быстрого входа.";
+    let stale = "Запрос отменён. Попробуйте ещё раз.";
+    let fields = match cmd {
+        "enableDevice" => 3,
+        "enableToken" => 4,
+        _ => 2,
+    };
+    if req.as_object().map(|o| o.len()) != Some(fields) || !current() {
+        return Err(bad.into());
+    }
+    let token = cmd.ends_with("Token");
+    match cmd {
+        "deviceStatus" => Ok(json!({
+            "available":device_unlock::available(),
+            "enabled":device_unlock::enabled(dir),
+            "persistent":device_unlock::persistent(),
+            "tokenAvailable":hardware::available(),
+            "tokenEnabled":hardware::enabled(dir),
+        })),
+        "unlockDevice" | "unlockToken" => {
+            let state = engine.request(&json!({"cmd":"state"}))?;
+            if state["unlocked"] != false || state["exists"] != true {
+                return Err("Нет закрытого хранилища.".into());
+            }
+            let key = if token {
+                hardware::unlock(dir, current)?
+            } else {
+                device_unlock::unlock(dir)?
+            };
+            if !current() {
+                return Err(stale.into());
+            }
+            let state = engine.unlock_device(key.as_ref())?;
+            if !current() {
+                engine.lock();
+                return Err(stale.into());
+            }
+            Ok(state)
+        }
+        "enableDevice" | "enableToken" => {
+            let key = engine.enrollment_key(req["master"].as_str().ok_or(bad)?)?;
+            if !current() {
+                return Err(stale.into());
+            }
+            if token {
+                let slot = req["slot"]
+                    .as_u64()
+                    .and_then(|n| u8::try_from(n).ok())
+                    .ok_or(bad)?;
+                hardware::enable(dir, slot, &key, current)?;
+            } else {
+                device_unlock::enable(dir, &key)?;
+            }
+            // A system authentication dialog can outlive a session or screen lock.
+            if !current() || engine.expire() {
+                if token {
+                    hardware::disable(dir)?;
+                } else {
+                    device_unlock::disable(dir)?;
+                }
+                return Err("Хранилище заблокировано.".into());
+            }
+            Ok(Value::Null)
+        }
+        "disableDevice" | "disableToken" => {
+            if engine.request(&json!({"cmd":"state"}))?["unlocked"] != true {
+                return Err("Хранилище заблокировано.".into());
+            }
+            if token {
+                hardware::disable(dir)?;
+            } else {
+                device_unlock::disable(dir)?;
+            }
+            Ok(Value::Null)
+        }
+        _ => Err(bad.into()),
+    }
+}
+
+fn process(
+    engine: &mut Engine,
+    dir: &Path,
+    id: u64,
+    req: &Value,
+    current: &dyn Fn() -> bool,
+) -> Reply {
     let cmd = req["cmd"].as_str().unwrap_or("");
     let result = if matches!(cmd, "copy" | "insert") {
         let Some(index) = req["index"].as_u64().and_then(|i| usize::try_from(i).ok()) else {
@@ -166,6 +258,17 @@ fn process(engine: &mut Engine, id: u64, req: &Value) -> Reply {
             }
             Err(error) => Err(error),
         }
+    } else if matches!(
+        cmd,
+        "deviceStatus"
+            | "enableDevice"
+            | "disableDevice"
+            | "unlockDevice"
+            | "enableToken"
+            | "disableToken"
+            | "unlockToken"
+    ) {
+        unlock_action(engine, dir, req, cmd, current)
     } else {
         engine.request(req)
     };
@@ -201,7 +304,7 @@ impl Worker {
             generation: current.clone(),
         };
         std::thread::spawn(move || {
-            let mut engine = Engine::new(dir);
+            let mut engine = Engine::new(dir.clone());
             loop {
                 let job = rx.recv_timeout(Duration::from_secs(2));
                 if engine.expire() {
@@ -217,7 +320,11 @@ impl Worker {
                         if current.load(Ordering::Acquire) != generation {
                             continue;
                         }
-                        let reply = process(&mut engine, id, &request.0);
+                        let active = || {
+                            current.load(Ordering::Acquire) == generation
+                                && !crate::SESSION_ENDED.load(Ordering::Acquire)
+                        };
+                        let reply = process(&mut engine, &dir, id, &request.0, &active);
                         let _ = proxy.send_event(Message::Reply(generation, reply));
                     }
                     Err(mpsc::RecvTimeoutError::Disconnected) => break,
@@ -255,6 +362,33 @@ impl Worker {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unlock_bridge_rejects_injected_material_and_stale_or_locked_enrollment() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut engine = Engine::new(dir.path().into());
+        for cmd in [
+            "enableDevice",
+            "enableToken",
+            "unlockToken",
+            "unlockDevice",
+            "disableToken",
+            "disableDevice",
+        ] {
+            let mut request = json!({"id":1, "cmd":cmd});
+            if cmd.starts_with("enable") {
+                request["master"] = json!("fixture");
+            }
+            if cmd == "enableToken" {
+                request["slot"] = json!(2);
+            }
+            assert!(unlock_action(&mut engine, dir.path(), &request, cmd, &|| false).is_err());
+            assert!(unlock_action(&mut engine, dir.path(), &request, cmd, &|| true).is_err());
+            request["material"] = json!([0]);
+            assert!(unlock_action(&mut engine, dir.path(), &request, cmd, &|| true).is_err());
+        }
+        assert!(dir.path().read_dir().unwrap().next().is_none());
+    }
 
     #[test]
     fn password_guides_use_only_fixed_browser_destinations() {
@@ -344,6 +478,7 @@ mod tests {
                 let value = match req["cmd"].as_str().unwrap() {
                     "platform" => json!({"hotkey":"Ctrl+Shift+Space","os":"windows","quick":false,"hotkeyError":false}),
                     "state" => json!({"unlocked":false,"exists":true,"entries":[],"sync":null}),
+                    "deviceStatus" => json!({"available":false,"enabled":false}),
                     "resize" => {
                         layout.apply(&window, Mode::from_request(&req).unwrap());
                         Value::Null
