@@ -2,7 +2,7 @@
 
 [Velin overview](../README.md) · [Security](../docs/security.en.md) · [Build guide](../docs/build.en.md) · [Russian guide](README.md)
 
-This guide covers Velin 0.1.8. The app interface is in Russian. Button and menu names below are English translations.
+This guide covers Velin 0.1.9. The app interface is in Russian. Button and menu names below are English translations.
 
 ## Install or update
 
@@ -88,6 +88,6 @@ For a signed release, supply the signing variables through a secrets manager and
 | `VELIN_STORE_PASSWORD` | Keystore password |
 | `VELIN_KEY_ALIAS` | Signing key alias |
 | `VELIN_KEY_PASSWORD` | Signing key password |
-| `VELIN_VERSION_CODE` | Optional integer override. Version 0.1.8 defaults to 9. Increase it for each update. |
+| `VELIN_VERSION_CODE` | Optional integer override. Version 0.1.9 defaults to 10. Increase it for each update. |
 
 The signed APK is at `android/build/outputs/apk/release/android-release.apk`. Back up your signing key for future updates and keep the keystore and passwords outside the repository. An APK signed with your own key cannot update an official Velin installation.

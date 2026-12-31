@@ -880,10 +880,11 @@ function editor(item = null) {
     `<form id="edit" autocomplete="off">
       <div class="entry-head">
         <label class="textbox">Название сервиса
-          <input id="name" required maxlength="128" placeholder="Например, Steam" autocomplete="off">
+          <input id="name" required maxlength="128" autocomplete="off">
         </label>
-        <label class="textbox">Подпись аккаунта
-          <input id="account" maxlength="128" placeholder="Личный (необязательно)" autocomplete="off">
+        <label class="textbox">
+          <span>Подпись аккаунта <span class="optional">(необязательно)</span></span>
+          <input id="account" maxlength="128" autocomplete="off">
         </label>
       </div>
       <div>

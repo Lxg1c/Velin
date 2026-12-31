@@ -480,7 +480,14 @@ const assert = require('node:assert/strict');
  assert.equal(await page.locator('[data-act=shortcut] kbd').last().textContent(),'Y');
  console.log('host, revoke, shortcut OK');
  await open('macos',320,640);
- await act('add');await checkHint('#account');
+ await act('add');
+ for (const id of ['name','account']) {
+   const input=page.locator('#'+id);
+   assert.equal(await input.inputValue(),'');
+   assert.equal(await input.getAttribute('placeholder'),null);
+   assert.equal(await input.evaluate(el=>el.required),id==='name');
+ }
+ assert.match(await page.locator('#account').evaluate(el=>el.labels[0].textContent),/необязательно/);
  assert.ok(await page.locator('.field-name').first().evaluate(el=>{
    const style=getComputedStyle(el);
    return style.paddingLeft===style.paddingRight&&parseFloat(style.paddingRight)>=8;

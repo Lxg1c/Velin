@@ -1,4 +1,4 @@
-# Velin 0.1.8 native bridge
+# Velin 0.1.9 native bridge
 
 The bundled page sends a JSON string through `window.ipc.postMessage` on desktop or `window.Velin.postMessage` on Android. Each request carries a numeric `id`, a command name in `cmd` and any arguments at the top level. Native code calls `window.receive` with an object containing the same `id`, an `ok` flag and either `data` or `error`. Mode changes and automatic locking arrive separately as events with `event` set to `quick`, `normal` or `locked`.
 
@@ -23,7 +23,7 @@ Desktop stores the main window's logical width, height and maximized state in `w
 
 ## First-run password guidance
 
-In 0.1.8 the user chooses and confirms a master password. The interface checks the confirmation locally and sends only `master` with `create`. The suggestion to use at least 15 characters and avoid repetitions and common sequences is advisory. The core accepts a nonblank master password of up to 4,096 UTF-8 bytes. The entry editor still has its own `generate` command.
+In 0.1.9 the user chooses and confirms a master password. The interface checks the confirmation locally and sends only `master` with `create`. The suggestion to use at least 15 characters and avoid repetitions and common sequences is advisory. The core accepts a nonblank master password of up to 4,096 UTF-8 bytes. The entry editor still has its own `generate` command.
 
 For `passwordGuide`, send exactly three keys in the order shown. Use the interface's `request` helper to get the compact JSON format expected on Android. The only valid `guide` values are the lowercase strings `owasp` and `itu`.
 
