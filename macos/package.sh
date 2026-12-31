@@ -9,7 +9,7 @@ for target in aarch64-apple-darwin x86_64-apple-darwin; do
   cargo build --locked --release --target "$target" -p velin-desktop
 done
 lipo -create target/{aarch64,x86_64}-apple-darwin/release/velin -output "$app/Contents/MacOS/Velin"
-lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/Velin"
+lipo "$app/Contents/MacOS/Velin" -verify_arch arm64 x86_64
 cp assets/velin.icns "$app/Contents/Resources/Velin.icns"
 cp macos/Info.plist "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist"

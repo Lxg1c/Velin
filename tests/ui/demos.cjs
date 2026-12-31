@@ -49,11 +49,110 @@ const bg = `
   em{color:#8df9ee;font-style:normal}
 `;
 const delay = ms => new Promise(resolve=>setTimeout(resolve,ms));
+// One palette prevents flicker while the tips change. Leave unchanged pixels
+// transparent over the previous frame, especially during the small icon pops.
+function saveMaster(frames) {
+ const gif=GIFEncoder();
+ const {width,height}=frames[0];
+ const size=width*height;
+ const pixels=Buffer.concat(frames.map(frame=>frame.data));
+ const palette=quantize(pixels,255);
+ const indexed=applyPalette(pixels,palette);
+ const transparentIndex=palette.length;
+ palette.push([0,0,0]);
+ let previous;
+ for(let i=0;i<frames.length;i++){
+   const current=Buffer.from(indexed.buffer,indexed.byteOffset+i*size,size);
+   let delay=frames[i].delay;
+   while(i+1<frames.length && current.equals(indexed.subarray((i+1)*size,(i+2)*size))){
+     delay+=frames[++i].delay;
+   }
+   const delta=Uint8Array.from(current);
+   if(previous){
+     for(let j=0;j<size;j++)if(current[j]===previous[j])delta[j]=transparentIndex;
+   }
+   gif.writeFrame(delta,width,height,{
+     delay,dispose:1,palette:previous?null:palette,transparent:!!previous,transparentIndex
+   });
+   previous=current;
+ }
+ gif.finish();
+ fs.writeFileSync(asset('master','gif'),gif.bytes());
+}
+
+async function recordMaster(create) {
+ const height=await create.evaluate(async()=>{
+   await document.fonts.ready;
+   document.activeElement.blur();
+   const toggle=document.querySelector('#password-advice-toggle');
+   const finish=()=>document.getAnimations().forEach(animation=>animation.finish());
+   toggle.click();
+   finish();
+   const height=Math.ceil(document.querySelector('.auth').getBoundingClientRect().height);
+   toggle.click();
+   finish();
+   return height;
+ });
+ await create.setViewportSize({width:438,height});
+ const frames=[];
+ const capture=async delay=>{
+   const fits=await create.locator('#app').evaluate(el=>el.scrollHeight<=el.clientHeight&&el.scrollWidth<=el.clientWidth);
+   if(!fits)throw new Error('Vault setup would be cropped in master.gif');
+   frames.push({...PNG.sync.read(await screenshot(create)),delay});
+ };
+ // Trigger the real event handlers and pause the animations in the same task.
+ // Seeking CSS time makes recording independent of screenshot/encoder speed.
+ const step=async(action,hold,samples=0)=>{
+   const animations=await create.evaluateHandle(({click,field,value})=>{
+     if(click)document.querySelector(click).click();
+     if(field){
+       const input=document.querySelector(field);
+       input.value=value;
+       input.dispatchEvent(new Event('input',{bubbles:true}));
+     }
+     const active=document.getAnimations();
+     for(const animation of active){
+       animation.pause();
+       animation.currentTime=0;
+     }
+     return active;
+   },action);
+   if(samples){
+     const duration=await animations.evaluate(list=>Math.max(...list.map(a=>a.effect.getComputedTiming().endTime)));
+     if(!(duration>1 && Number.isFinite(duration)))throw new Error('Expected CSS motion for '+JSON.stringify(action));
+     for(let i=0;i<samples;i++){
+       // The grid expands fastest at the start. Sample more densely there.
+       const fraction=(i+1)/(samples+1);
+       const time=duration*(action.field?fraction:fraction**1.5);
+       await animations.evaluate((list,t)=>list.forEach(a=>{a.currentTime=t;}),time);
+       await capture(30);
+     }
+   }
+   await animations.evaluate(list=>list.forEach(a=>a.finish()));
+   await animations.dispose();
+   await capture(hold);
+ };
+ const toggle={click:'#password-advice-toggle'};
+ const eye='#master + [data-act="eye"]';
+ const example=en?'Mint!Lark?Rose7':'Мост!Лиса?Роза7';
+ await capture(1500);
+ await step(toggle,1400,8);
+ await step({click:eye,field:'#master',value:en?'aaa1234':'ааа1234'},1600,6);
+ for(const n of [4,9,14,15]){
+   await step({field:'#master',value:example.slice(0,n)},n===15?1700:240,n===4||n===15?6:0);
+ }
+ await create.locator(eye).evaluate(button=>button.click());
+ await step(toggle,900,8);
+ for(const n of [4,9,14,15]){
+   await step({field:'#confirm',value:example.slice(0,n)},n===15?1950:220);
+ }
+ saveMaster(frames);
+}
 (async()=>{
  const browser=await chromium.launch({channel:'chromium',headless:true,timeout:120000});
  try {
- const app = async (mode,width,height)=>{
-   const p=await browser.newPage({viewport:{width,height},reducedMotion:'reduce',locale:en?'en-US':'ru-RU'});
+ const app = async (mode,width,height,reducedMotion='reduce')=>{
+   const p=await browser.newPage({viewport:{width,height},reducedMotion,locale:en?'en-US':'ru-RU'});
    p.setDefaultTimeout(60000);
    await p.addInitScript({path:path.resolve(__dirname,'fixture.js')});
    await p.addInitScript(({pixels,demo,unlock})=>{
@@ -108,41 +207,8 @@ const delay = ms => new Promise(resolve=>setTimeout(resolve,ms));
    };
  }
  // Pass --master-only to update just the create-vault walkthrough.
- const create=await app('new',438,800);
- const toggle=create.locator('#password-advice-toggle');
- await toggle.click();
- await delay(260);
- const height=await create.locator('.auth').evaluate(el=>Math.ceil(el.getBoundingClientRect().height));
- await toggle.click();
- await create.setViewportSize({width:438,height});
- const master=film(create,'master');
- const pause=async ms=>{
-   await create.mouse.move(8,8);
-   await create.evaluate(()=>document.activeElement.blur());
-   await delay(260);
-   const fits=await create.locator('#app').evaluate(el=>el.scrollHeight<=el.clientHeight&&el.scrollWidth<=el.clientWidth);
-   if(!fits)throw new Error('Vault setup would be cropped in master.gif');
-   await master.frame(ms);
- };
- await pause(1500);
- await toggle.click();
- await pause(1400);
- await act(create,'eye');
- await create.fill('#master',en?'aaa1234':'ааа1234');
- await pause(1750);
- const example=en?'Mint!Lark?Rose7':'Мост!Лиса?Роза7';
- for(const n of [4,9,14,15]){
-   await create.fill('#master',example.slice(0,n));
-   await pause(n===15?1850:240);
- }
- await act(create,'eye');
- await toggle.click();
- await pause(900);
- for(const n of [4,9,14,15]){
-   await create.fill('#confirm',example.slice(0,n));
-   await pause(n===15?1950:220);
- }
- master.finish();
+ const create=await app('new',438,880,'no-preference');
+ await recordMaster(create);
  await create.close();
  if(process.argv.includes('--master-only'))return;
  const home=await app('normal',980,690);

@@ -489,7 +489,7 @@ fn csv_selection_is_temporary_atomic_and_redacted() {
     let dir = tempdir().unwrap();
     let mut e = Engine::new(dir.path().into());
     e.request(&json!({"cmd":"create","master":MASTER})).unwrap();
-    let request = json!({"cmd":"previewCsv","csv":"name,url,username,password\nA,https://a.org,nik,unselected\nB,https://b.org,nik,selected-pass\n"});
+    let request = json!({"cmd":"previewCsv","csv":"name,url,username,password\nA,https://a.org,demo,unselected\nB,https://b.org,demo,selected-pass\n"});
     let preview = e.request(&request).unwrap();
     assert!(!preview.to_string().contains("selected-pass"));
     let import = json!({"cmd":"importCsv","indices":[1]});

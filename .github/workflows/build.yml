@@ -38,7 +38,7 @@ jobs:
           path: dist/
           if-no-files-found: error
   android:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -53,7 +53,18 @@ jobs:
           gradle-version: '8.9'
       - run: rustup toolchain install stable --profile minimal --target aarch64-linux-android,x86_64-linux-android
       - run: rustup default stable
-      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.3.13750724'
+      - name: Check Android SDK and NDK
+        shell: bash
+        run: |
+          sdk="${ANDROID_HOME:?Expected the Android SDK on ubuntu-24.04}"
+          # Use the runner's installed packages even when sdkmanager is absent from PATH.
+          if [[ ! -f "$sdk/platforms/android-35/android.jar" ||
+                ! -x "$sdk/build-tools/35.0.0/apksigner" ||
+                ! -x "$sdk/build-tools/35.0.0/zipalign" ||
+                ! -x "$sdk/ndk/27.3.13750724/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" ]]; then
+            "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" --install \
+              'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.3.13750724'
+          fi
       - run: bash android/build.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

@@ -379,10 +379,20 @@ function resizeWindow(mode) {
   document.body.dataset.mode = mode;
   if (device.os === 'android') return;
   const panel = $('.auth', app);
+  const advice = panel && $('#password-advice', panel);
   let lastHeight = -1;
   const fit = () => {
     if (panel && !panel.isConnected) return;
-    const height = panel ? Math.ceil(panel.getBoundingClientRect().height) : mode === 'main' ? 640 : 480;
+    let measured = panel ? panel.getBoundingClientRect().height : mode === 'main' ? 640 : 480;
+    if (advice) {
+      // Resize the native window once, rather than recentering it on every frame.
+      const current = advice.getBoundingClientRect().height;
+      if (advice.hasAttribute('inert') && current > 0) return;
+      if (!advice.hasAttribute('inert')) {
+        measured += $('.tips-body', advice).getBoundingClientRect().height - current;
+      }
+    }
+    const height = Math.ceil(measured);
     if (lastHeight === height) return;
     lastHeight = height;
     request('resize', { mode, height }).catch(handleError);
@@ -444,17 +454,21 @@ function masterSetup() {
     <button type="button" id="password-advice-toggle" aria-expanded="false" aria-controls="password-advice">
       Рекомендации по выбору пароля ${icon('next')}
     </button>
-    <div id="password-advice" hidden>
-      <p id="advice-intro">Это только рекомендации. Подойдёт любой непустой пароль, даже если вы пропустите один пункт или все сразу.</p>
-      <ul aria-live="polite">
-        <li data-state="idle">От 15 символов</li>
-        <li data-state="idle">Без повторов вроде «ааа»</li>
-        <li data-state="idle">Без сочетаний вроде «1234» или «qwerty»</li>
-      </ul>
-      <p>Составьте уникальную фразу из случайных слов. Заглавные буквы, цифры и спецсимволы необязательны.</p>
-      <div class="guide-links" role="group" aria-label="Источники на английском">
-        <button type="button" data-act="passwordGuide" data-guide="owasp" aria-label="OWASP ASVS, раздел 6.2. Открыть в браузере">OWASP ASVS § 6.2</button>
-        <button type="button" data-act="passwordGuide" data-guide="itu" aria-label="ITU-T X.1283, раздел 6.3. Открыть PDF в браузере">ITU-T X.1283 § 6.3</button>
+    <div id="password-advice" inert>
+      <div class="tips-clip">
+        <div class="tips-body">
+          <p id="advice-intro">Это только рекомендации. Подойдёт любой непустой пароль, даже если вы пропустите один пункт или все сразу.</p>
+          <ul aria-live="polite">
+            <li data-state="idle">От 15 символов</li>
+            <li data-state="idle">Без повторов вроде «ааа»</li>
+            <li data-state="idle">Без сочетаний вроде «1234» или «qwerty»</li>
+          </ul>
+          <p>Составьте уникальную фразу из случайных слов. Заглавные буквы, цифры и спецсимволы необязательны.</p>
+          <div class="guide-links" role="group" aria-label="Источники на английском">
+            <button type="button" data-act="passwordGuide" data-guide="owasp" aria-label="OWASP ASVS, раздел 6.2. Открыть в браузере">OWASP ASVS § 6.2</button>
+            <button type="button" data-act="passwordGuide" data-guide="itu" aria-label="ITU-T X.1283, раздел 6.3. Открыть PDF в браузере">ITU-T X.1283 § 6.3</button>
+          </div>
+        </div>
       </div>
     </div>
   </section>
@@ -523,8 +537,8 @@ function setupPasswordFields(form, input) {
   input.setAttribute('aria-describedby', 'advice-intro master-note');
   confirm.setAttribute('aria-describedby', 'match');
   toggle.onclick = () => {
-    advice.hidden = !advice.hidden;
-    toggle.setAttribute('aria-expanded', String(!advice.hidden));
+    const collapsed = advice.toggleAttribute('inert');
+    toggle.setAttribute('aria-expanded', String(!collapsed));
   };
   input.oninput = () => {
     input.removeAttribute('aria-invalid');
@@ -711,8 +725,9 @@ function updateHome() {
   showDetail(entry);
 }
 
-function showDetail(entry) {
+function showDetail(entry, animate = false) {
   const pane = $('#detail');
+  pane.classList.toggle('selected-entry', animate);
   if (!entry) {
     $('.panes').classList.remove('view-entry');
     pane.innerHTML = `<div class="empty"><span>${icon(vault.entries.length ? 'search' : 'vault')}</span>
@@ -1464,7 +1479,7 @@ let inserting = false;
 function picker(entry = null) {
   quickEntry = entry;
   cursor = 0;
-  app.innerHTML = `<section class="picker">
+  app.innerHTML = `<section class="picker${entry ? ' picking-field' : ''}">
     <header>
       ${entry ? tool('quick-back', 'back', 'К сервисам')
         + `<div class="label"><h1 dir="auto">${escapeText(displayName(entry))}</h1>${accountSubtitle(entry)}</div>` : logo + '<h1>Быстрая вставка</h1>'}
@@ -1551,6 +1566,7 @@ async function act(button) {
     }
     case 'field': {
       const block = addField();
+      block.classList.add('new-field');
       $('.field-name', block).focus();
       return;
     }
@@ -1566,7 +1582,7 @@ async function act(button) {
         item.setAttribute('aria-current', String(item === button));
       });
       $('.panes').classList.add('view-entry');
-      return showDetail(entry);
+      return showDetail(entry, true);
     }
     case 'back': {
       $('.panes').classList.remove('view-entry');

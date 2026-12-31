@@ -2,7 +2,7 @@
 
 [Velin overview](../README.md) · [Security](../docs/security.en.md) · [Build guide](../docs/build.en.md) · [Russian guide](README.md)
 
-This guide covers Velin 0.1.3. The app interface is in Russian. Button and menu names below are English translations.
+This guide covers Velin 0.1.4. The app interface is in Russian. Button and menu names below are English translations.
 
 ## Install or update
 
@@ -48,13 +48,13 @@ Each unlock requires a Class 3 biometric or the device’s screen lock PIN, patt
 
 Velin encrypts a local copy of the vault key material with an AES-GCM key in Android Keystore that requires [authentication for each use](https://developer.android.com/identity/sign-in/biometric-auth#auth-per-use). **Disable quick unlock** deletes both the encrypted copy and the Keystore key. Keep your master password available in case you reset your screen lock, lose access to the key or reinstall Velin.
 
-## Approve a computer sign-in
+## Approve a desktop unlock
 
 First connect the phone to the computer’s vault over Wi-Fi and enable quick unlock on the phone. Keep both devices on the same trusted network.
 
-1. On the computer, open **Settings**. Under **Connected devices**, match the device ID shown on your phone. Select **Phone sign-in → Allow** for that phone.
-2. On the computer’s Velin lock screen, select **Sign in with phone**.
-3. Unlock Velin on the phone, tap **Settings → Approve sign-in on computer** and scan the one-time QR code on the computer.
+1. On the computer, open **Settings**. Under **Connected devices**, match the device ID shown on your phone. Select **Unlock with phone → Allow** for that phone.
+2. On the computer’s Velin lock screen, select **Unlock with phone**.
+3. Unlock Velin on the phone, tap **Settings → Approve desktop unlock** and scan the one-time QR code on the computer.
 4. Check the computer’s IP address before confirming in the Android system dialog.
 
 Only scan a sign-in code you just requested on your own computer. The QR code for adding a device cannot authorize a sign-in.
@@ -79,6 +79,6 @@ For a signed release, supply the signing variables through a secrets manager and
 | `VELIN_STORE_PASSWORD` | Keystore password |
 | `VELIN_KEY_ALIAS` | Signing key alias |
 | `VELIN_KEY_PASSWORD` | Signing key password |
-| `VELIN_VERSION_CODE` | Optional integer override. Version 0.1.3 defaults to 4. Increase it for each update. |
+| `VELIN_VERSION_CODE` | Optional integer override. Version 0.1.4 defaults to 5. Increase it for each update. |
 
 The signed APK is at `android/build/outputs/apk/release/android-release.apk`. Back up your signing key for future updates and keep the keystore and passwords outside the repository. An APK signed with your own key cannot update an official Velin installation.

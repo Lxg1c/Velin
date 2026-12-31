@@ -208,7 +208,7 @@ mod tests {
             "https://a.com/f?p=1",
             "https://a.com/f/",
         ] {
-            assert!(Connection::new(url, "nik", "test").is_err());
+            assert!(Connection::new(url, "demo", "test").is_err());
         }
         for tag in ["*", "W/\"weak\"", "\"a\",\"b\"", "missing", ""] {
             assert!(!strong_tag(tag));

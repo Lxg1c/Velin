@@ -180,9 +180,15 @@ body[data-mode=auth] #app { padding: 0; scrollbar-width: thin }
 #password-advice-toggle .icon { transform: rotate(90deg); transition: transform .18s ease }
 #password-advice-toggle[aria-expanded=true] .icon { transform: rotate(270deg) }
 #password-advice {
-  display: grid; gap: 15px; padding: 6px 3px 4px; font-size: 13px;
-  animation: tip-in .18s ease-out;
+  display: grid; grid-template-rows: 1fr; opacity: 1; visibility: visible;
+  transition: grid-template-rows .22s cubic-bezier(.22,.75,.2,1), opacity .17s ease-out, visibility 0s;
 }
+#password-advice[inert] {
+  grid-template-rows: 0fr; opacity: 0; visibility: hidden; pointer-events: none;
+  transition-delay: 0s, 0s, .22s;
+}
+.tips-clip { min-height: 0; overflow: hidden }
+.tips-body { display: grid; gap: 15px; padding: 6px 3px 4px; font-size: 13px }
 @keyframes tip-in { from { opacity: 0; transform: translateY(-4px) } }
 .setup #password-advice p, .setup .master-note p { max-width: none; margin: 0; font-size: 13px; line-height: 1.48 }
 #password-advice ul { display: grid; gap: 12px; list-style: none; margin: 0; padding: 0 }
@@ -607,7 +613,24 @@ dialog.import { width: min(560px, 100% - 24px) }
   .directory .search { margin-bottom: 6px }
   .detail-title { margin-bottom: 10px }
 }
+/* Animate incoming content only. Locking or hiding a secret is immediate. */
+@media (prefers-reduced-motion: no-preference) {
+  #home, .auth, .picker { animation: surface-in .18s ease-out }
+  .picker.picking-field, .selected-entry .detail-title, .selected-entry .fields {
+    animation: entry-in .18s cubic-bezier(.18,.7,.25,1);
+  }
+  .selected-entry .fields { animation-delay: .025s; animation-fill-mode: backwards }
+  .new-field, .input-row [data-act=eye] .icon, [data-act=reveal] .icon {
+    animation: tip-in .16s ease-out;
+  }
+  .service > .icon { transition: opacity .16s, transform .16s; transform: translateX(-4px) }
+  .service.active > .icon, .service:hover > .icon { transform: none }
+  dialog[open]::backdrop { animation: surface-in .16s ease-out }
+}
+@keyframes surface-in { from { opacity: .25 } }
+@keyframes entry-in { from { opacity: .15; transform: translateX(8px) } }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition: none !important; animation-duration: .001ms !important; animation-iteration-count: 1 !important }
+  *, *::before, *::after, dialog::backdrop { transition: none !important; animation: none !important }
+  button:active:not(:disabled) { transform: none }
 }
 
