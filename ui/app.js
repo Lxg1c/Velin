@@ -340,7 +340,7 @@ function secretInput(id, label, autocomplete = 'new-password', placeholder = '',
 }
 function cloudInputs() {
   return `<label class="textbox">Путь к файлу на WebDAV
-    <input required type="url" autocomplete="off" id="url" placeholder="https://cloud.example/dav/velin.bin"></label>
+    <input required type="url" autocomplete="off" id="url" placeholder="https://dav.example/velin.bin"></label>
     <label class="textbox">Логин WebDAV<input required id="login" autocomplete="off"></label>
     ${secretInput('password', 'Пароль приложения WebDAV', 'off')}`;
 }
@@ -883,7 +883,7 @@ function editor(item = null) {
           <input id="name" required maxlength="128" placeholder="Например, Steam" autocomplete="off">
         </label>
         <label class="textbox">Подпись аккаунта
-          <input id="account" maxlength="128" placeholder="Личный, Работа (необязательно)" autocomplete="off">
+          <input id="account" maxlength="128" placeholder="Личный (необязательно)" autocomplete="off">
         </label>
       </div>
       <div>
@@ -1438,8 +1438,8 @@ function showRows(form, preview, {rows, skipped}) {
   let page = 0;
   let filtered = rows;
   preview.innerHTML = `
-    <small>Записей · ${rows.length}　Совпадений · ${duplicates}　Пропущено · ${skipped}</small>
-    <div class="search">${icon('search')}<input type="search" autocomplete="off" placeholder="Поиск по сервису, логину или сайту" aria-label="Поиск по импорту"></div>
+    <small class="import-counts"><span>Записей · ${rows.length}</span><span>Совпадений · ${duplicates}</span><span>Пропущено · ${skipped}</span></small>
+    <div class="search">${icon('search')}<input type="search" autocomplete="off" placeholder="Сервис, логин или сайт" aria-label="Поиск по импорту"></div>
     <label class="sensitive"><input type="checkbox" class="all"> <span>Выбрать все</span></label>
     <div class="scroll rows"></div>
     <div class="pages">${tool('prev', 'back', 'Назад')}<small></small>${tool('next', 'next', 'Далее')}</div>

@@ -112,8 +112,9 @@ svg { flex-shrink: 0; display: block }
 .link { color: var(--aqua); font-size: 14px; font-weight: 550; min-height: 34px; padding: 5px 9px }
 .link .icon { width: 17px; height: 17px }
 .danger { color: #ffabae; padding-inline: 8px }
-.keys { gap: 4px }
+.keys { gap: 4px; flex-wrap: wrap }
 kbd {
+  flex: none;
   display: inline-block;
   line-height: 1.65;
   font-family: inherit;
@@ -164,7 +165,7 @@ body[data-mode=auth] #app { padding: 0; scrollbar-width: thin }
 
 .password-tips { margin: -7px 0 -6px }
 #password-advice-toggle {
-  width: 100%; min-height: 44px; padding: 0 5px 0 2px; border-radius: 9px;
+  width: 100%; min-height: 44px; padding: 6px 14px; border-radius: 9px;
   justify-content: space-between; text-align: left; color: var(--aqua);
   font-size: 14px; font-weight: 600;
 }
@@ -273,6 +274,7 @@ form, #edit-fields { display: flex; flex-direction: column; gap: 14px; text-alig
   transition: border-color .16s, box-shadow .16s;
 }
 .textbox > input, .field-head .field-name { padding-right: 14px }
+.textbox > input:not(:focus), .field-name:not(:focus) { text-overflow: ellipsis }
 .input-row:focus-within, .search:focus-within, .textbox > input:focus, .field-head .field-name:focus {
   border-color: #89ecdfad;
   box-shadow: 0 0 0 3px #89ecdf14;
@@ -328,7 +330,7 @@ form[aria-busy="true"] button[type="submit"]::before {
 #total { padding: 1px 8px; border-radius: 10px; background: var(--soft); color: #c5cfe7; font-size: 13px; font-weight: 600 }
 .directory header .tool { margin-left: auto; border-radius: 50%; width: 35px; height: 35px; flex-basis: 35px }
 .directory header .icon { width: 22px; height: 22px; stroke-width: 2.2 }
-.search { gap: 10px; margin: 0 7px 15px; padding: 0 10px 0 13px; color: var(--muted) }
+.search { gap: 10px; margin: 0 7px 15px; padding: 0 13px; color: var(--muted) }
 .search input { font-size: 14px; color: var(--text); min-height: 41px }
 .search .icon { width: 18px; height: 18px }
 #services, #options { flex: 1; text-align: center }
@@ -436,7 +438,7 @@ dialog.glass {
 dialog[open] { animation: rise .2s ease-out }
 @keyframes rise { from { opacity: 0; transform: translateY(8px) scale(.98) } }
 dialog header { justify-content: space-between; margin-bottom: 18px }
-dialog header .tool { margin-right: -4px; background: #e2f0ff0a; border-radius: 50% }
+dialog header .tool { background: #e2f0ff0a; border-radius: 50% }
 dialog p { font-size: 14px; margin-bottom: 14px }
 .actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; margin-top: 8px }
 .actions > button { padding-inline: 8px; overflow-wrap: anywhere }
@@ -456,7 +458,7 @@ dialog.editor { width: min(540px, 100% - 24px) }
   min-height: 36px;
   flex: 1;
   background: transparent;
-  padding: 0 0 0 7px;
+  padding: 0 10px;
   font-size: 14px;
   font-weight: 550;
 }
@@ -507,7 +509,7 @@ dialog .return { margin-top: 12px }
 .connection h4 { margin: 15px 0 0; font-size: 14px; font-weight: 550 }
 .connection .device { display: flex; align-items: center; justify-content: space-between; font-size: 14px }
 .connection small { margin-top: 10px }
-.addresses { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; color: var(--aqua) }
+.addresses { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; color: var(--aqua) }
 .connection label.addresses { justify-content: space-between; color: var(--text); font-weight: 550; font-size: 14px }
 .addresses select { padding: 6px 9px; border: 1px solid var(--line); background: #222c44; border-radius: 9px; color: var(--text); font: inherit }
 .dropdown { position: relative; display: inline-flex }
@@ -526,19 +528,20 @@ dialog .return { margin-top: 12px }
 #pairing { text-align: center }
 #pairing canvas { max-width: min(226px, 100%); background: #fff; image-rendering: pixelated; border-radius: 12px }
 .pair-ip { color: var(--muted); margin: 8px auto; font-size: 14px }
-#pairing strong { font: 600 17px/1.5 Consolas, monospace; overflow-wrap: anywhere; color: var(--aqua) }
+#pairing strong { font: 600 17px/1.5 Consolas, monospace; padding-inline: 8px; overflow-wrap: anywhere; text-wrap: balance; color: var(--aqua) }
 #expires { margin-top: 12px }
 dialog.import { width: min(560px, 100% - 24px) }
 #import p { margin: 0 }
 #preview:empty { display: none }
 #preview .search { margin: 12px 0 }
+.import-counts { display: flex; flex-wrap: wrap; gap: 4px 14px }
 #preview .rows { max-height: 34vh; margin-block: 10px }
 .csv-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; cursor: pointer; border-top: 1px solid var(--line) }
 .csv-row input { flex-shrink: 0 }
 .csv-row small, .csv-row strong { text-overflow: ellipsis; overflow: hidden; white-space: nowrap }
 .csv-row.duplicate { opacity: .63; cursor: default }
 .pages { display: flex; align-items: center; justify-content: center; gap: 10px }
-.recorder { display: flex; align-items: center; justify-content: center; min-height: 78px; border-radius: 16px; background: var(--soft) }
+.recorder { display: flex; align-items: center; justify-content: center; min-height: 78px; padding: 12px 14px; border-radius: 16px; background: var(--soft) }
 .recorder kbd { font-size: 16px; padding: 6px 12px }
 #notice {
   position: fixed;
@@ -583,6 +586,7 @@ dialog.import { width: min(560px, 100% - 24px) }
 .picker .service { padding: 8px 12px }
 .picker .avatar, .picker .field-icon { width: 36px; height: 36px }
 .picker .service strong { font-size: 15px }
+.picker [data-act=insert] strong { white-space: normal; overflow-wrap: anywhere }
 
 @media (hover: hover) {
   .tool:hover:not(:disabled), .soft:hover, .bar button:hover, .link:hover, .service:not(.active):hover,
@@ -639,12 +643,13 @@ dialog.import { width: min(560px, 100% - 24px) }
   .detail-title { gap: 9px; margin-bottom: 18px }
   .detail-title .avatar { width: 40px; height: 40px; border-radius: 12px }
   .detail-title h2 { font-size: 20px }
-  .field { padding: 9px; min-height: 72px }
+  .field { padding: 9px 12px; min-height: 72px }
   .field .field-icon { display: none }
-  .field-head .field-name { font-size: 13px }
+  .field-head .field-name { font-size: 13px; padding-inline: 8px }
   .field-head .tool { width: 24px; flex-basis: 24px }
   .sensitive { font-size: 12px; gap: 4px }
-  .input-row { padding-left: 10px; gap: 0 }
+  .input-row { padding-left: 12px }
+  .recorder kbd { font-size: 14px; padding: 5px 7px }
   .setup.auth { padding: 17px 15px }
   .setup.auth h1 + form { margin-top: 14px }
   .setup .master-setup { gap: 10px }
@@ -654,6 +659,12 @@ dialog.import { width: min(560px, 100% - 24px) }
   #password-advice-toggle { font-size: 13.5px }
   .master-note { padding: 10px; gap: 8px }
   .setup .open-existing { margin-top: 12px }
+}
+@media (max-width: 380px) {
+  .settings .connection .device > span { flex-basis: 100%; margin-top: 8px }
+  .settings .connection .device .link { margin-left: 0 }
+  .settings-grid .keys kbd { padding-inline: 5px }
+  .recorder kbd { padding-inline: 5px; font-size: 13px }
 }
 @media (max-height: 450px) {
   :root { --gap: 8px }

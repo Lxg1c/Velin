@@ -54,4 +54,11 @@ final class FillPolicy {
     static boolean permits(String caller, String recipient, long now, long deadline) {
         return caller != null && caller.equals(recipient) && now < deadline;
     }
+
+    // ListView positions include headers. Only a valid field index may reach confirmation.
+    static int fieldIndex(int position, int headers, int fieldCount) {
+        if (headers < 0 || position < headers) return -1;
+        int index = position - headers;
+        return index < fieldCount ? index : -1;
+    }
 }

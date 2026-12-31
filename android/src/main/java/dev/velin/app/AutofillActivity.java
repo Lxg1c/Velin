@@ -21,6 +21,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.autofill.AutofillManager;
 import android.view.autofill.AutofillValue;
 import android.view.inputmethod.EditorInfo;
@@ -294,7 +295,16 @@ public final class AutofillActivity extends Activity {
             label(page, getString(R.string.fill_empty), 18);
             return;
         }
-        EditText search = input(page, R.string.fill_search, InputType.TYPE_TEXT_VARIATION_FILTER);
+        EditText search = input(page, R.string.fill_search_short, InputType.TYPE_TEXT_VARIATION_FILTER);
+        search.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                // Keep the full hint for screen readers without masking a typed query.
+                String hint = getString(R.string.fill_search);
+                info.setHintText(hint);
+                if (info.isShowingHintText()) info.setText(hint);
+            }
+        });
         ListView list = new ListView(this);
         page.addView(list);
         TextView empty = label(page, getString(R.string.fill_no_matches), 16);
@@ -331,15 +341,19 @@ public final class AutofillActivity extends Activity {
     private void chooseField(JSONObject row) {
         navigation(this::chooseAccount);
         LinearLayout page = page(false);
-        label(page, accountName(row), 21);
-        label(page, getString(R.string.fill_choose), 15);
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.VERTICAL);
+        label(header, accountName(row), 21);
+        label(header, getString(R.string.fill_choose), 15);
         JSONArray labels = row.optJSONArray("fields");
         ArrayAdapter<String> fields = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1);
         for (int i = 0; i < labels.length(); i++) fields.add(labels.optString(i));
         ListView list = new ListView(this);
+        list.addHeaderView(header, null, false);
         list.setAdapter(fields);
-        list.setOnItemClickListener((parent, view, index, id) -> {
-            if (ready() && !busy) confirm(row, index, fields.getItem(index));
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            int index = FillPolicy.fieldIndex(position, list.getHeaderViewsCount(), fields.getCount());
+            if (index >= 0 && ready() && !busy) confirm(row, index, fields.getItem(index));
         });
         page.addView(list);
     }

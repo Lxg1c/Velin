@@ -17,6 +17,7 @@
     <string name="fill_error">Could not unlock this vault. Check the master password and try again.</string>
     <string name="fill_no_vault">Set up a vault in Velin first.</string>
     <string name="fill_working">Opening vault…</string>
+    <string name="fill_search_short">Search</string>
     <string name="fill_search">Search services and accounts</string>
     <string name="fill_empty">No entries in this vault.</string>
     <string name="fill_no_matches">No matching accounts</string>

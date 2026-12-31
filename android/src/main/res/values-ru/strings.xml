@@ -16,6 +16,7 @@
     <string name="fill_error">Не удалось открыть хранилище. Проверьте мастер-пароль и повторите попытку.</string>
     <string name="fill_no_vault">Сначала создайте или подключите хранилище в Velin.</string>
     <string name="fill_working">Открываем хранилище…</string>
+    <string name="fill_search_short">Поиск</string>
     <string name="fill_search">Поиск сервисов и аккаунтов</string>
     <string name="fill_empty">В хранилище пока нет записей.</string>
     <string name="fill_no_matches">Подходящих аккаунтов нет</string>

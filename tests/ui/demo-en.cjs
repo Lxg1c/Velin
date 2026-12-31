@@ -118,7 +118,7 @@ module.exports = function translateDemo() {
    'CSV хранит пароли открытым текстом. После проверки импорта удалите файл и его копии.':
      'CSV files contain plaintext passwords. After checking the import, delete the file and all copies.',
    'Выбрать файл':'Choose file',
-   'Поиск по сервису, логину или сайту':'Search by service, username or website',
+   'Сервис, логин или сайт':'Service, username or website',
    'Поиск по импорту':'Search imported entries',
    'Выбрать все':'Select all',
    'Уже есть':'Duplicate',
@@ -138,7 +138,9 @@ module.exports = function translateDemo() {
      .replace(/^Обновлено в /, 'Updated at ')
      .replace(/^ID устройства /, 'Device ID ')
      .replace(/^Импортировать · /, 'Import · ')
-     .replace(/^Записей · (\d+)\s+Совпадений · (\d+)\s+Пропущено · (\d+)$/, 'Entries · $1　Duplicates · $2　Skipped · $3');
+     .replace(/^Записей · (\d+)$/, 'Entries · $1')
+     .replace(/^Совпадений · (\d+)$/, 'Duplicates · $1')
+     .replace(/^Пропущено · (\d+)$/, 'Skipped · $1');
    return text.replace(key,value);
  }
  const attributes = ['placeholder','title','aria-label','alt'];

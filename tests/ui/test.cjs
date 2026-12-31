@@ -43,6 +43,15 @@ const assert = require('node:assert/strict');
        el.offsetHeight===el.closest('label').offsetHeight;
    }),selector+' should leave space for the arrow and stay on one row');
  };
+ const checkHint=async selector=>{
+   assert.ok(await page.locator(selector).evaluate(el=>{
+     const style=getComputedStyle(el),font=getComputedStyle(el,'::placeholder');
+     const ctx=document.createElement('canvas').getContext('2d');
+     ctx.font=font.fontWeight+' '+font.fontSize+' '+font.fontFamily;
+     const width=el.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+     return width>=ctx.measureText(el.placeholder).width;
+   }),selector+' should fit the entire placeholder');
+ };
  const authSubmit=page.locator('#auth button[type=submit]');
  const master=page.locator('#master');
  const confirmation=page.locator('#confirm');
@@ -313,11 +322,30 @@ const assert = require('node:assert/strict');
  await page.keyboard.press('Escape');
  assert.equal(await page.evaluate(()=>window.hiddenTest),true);
  console.log('quick OK');
+ await open('normal',320,640);
+ await act('add');await page.fill('#name','Test fields');
+ await page.locator('.field-name').first().fill('X'.repeat(128));
+ await page.locator('.field-value').first().fill('fixture');
+ await page.locator('.field-value').last().fill('other fixture');
+ await page.click('#edit .primary');
+ await page.waitForSelector('dialog',{state:'hidden'});
+ await page.evaluate(()=>window.switchMode(true));
+ await page.fill('.picker #search','Test fields');await act('select');
+ const longField=page.locator('[data-act=insert]').first();
+ assert.ok(await longField.evaluate(el=>{
+   const label=el.querySelector('strong'), arrow=el.querySelector(':scope > svg');
+   return label.textContent.length===128 && label.scrollWidth<=label.clientWidth &&
+     label.scrollHeight<=label.clientHeight &&
+     el.getBoundingClientRect().right-arrow.getBoundingClientRect().right>=12;
+ }));
+ console.log('quick fill keeps long field labels clear of the arrow OK');
  // Exercise real coarse-pointer media queries, keyboard-free taps, and single-character corrections.
  const touch=await browser.newPage({viewport:{width:320,height:640},hasTouch:true,isMobile:true});
  await touch.addInitScript({path:path.resolve(__dirname,'fixture.js')});
  await touch.goto(pathToFileURL(path.resolve(__dirname,'../../ui/index.html')).href+'#android-new');
  await touch.waitForSelector('#confirm');
+ assert.ok(await touch.locator('#password-advice-toggle').evaluate(el=>
+   el.getBoundingClientRect().right-el.querySelector('svg').getBoundingClientRect().right>=12));
  const dimensions=()=>touch.evaluate(()=>['#master','#confirm','#password-advice-toggle','#auth .primary','[data-act=join]'].map(s=>document.querySelector(s).getBoundingClientRect().y));
  const initialPositions=await dimensions();
  assert.ok(await touch.locator('#app').evaluate(el=>el.scrollHeight<=el.clientHeight&&el.scrollWidth<=el.clientWidth));
@@ -451,6 +479,27 @@ const assert = require('node:assert/strict');
  await act('settings');
  assert.equal(await page.locator('[data-act=shortcut] kbd').last().textContent(),'Y');
  console.log('host, revoke, shortcut OK');
+ await open('macos',320,640);
+ await act('add');await checkHint('#account');
+ assert.ok(await page.locator('.field-name').first().evaluate(el=>{
+   const style=getComputedStyle(el);
+   return style.paddingLeft===style.paddingRight&&parseFloat(style.paddingRight)>=8;
+ }));
+ await act('dismiss');await act('settings');await act('connect');
+ await checkHint('#url');
+ await act('dismiss');await act('settings');await act('shortcut');
+ await page.keyboard.press('Meta+Control+Alt+Shift+Space');
+ assert.equal(await page.locator('.recorder kbd').count(),5);
+ assert.ok(await page.locator('.recorder').evaluate(el=>
+   Array.from(el.children).every(key=>key.offsetWidth>=key.scrollWidth&&
+     el.getBoundingClientRect().right-key.getBoundingClientRect().right>=12)));
+ await act('dismiss');await act('settings');await act('import');
+ await page.setInputFiles('#csv-file',{name:'example.csv',mimeType:'text/csv',buffer:Buffer.from('fixture')});
+ await checkHint('#preview input[type=search]');
+ assert.ok(await page.locator('dialog').evaluate(el=>
+   el.scrollWidth===el.clientWidth&&el.querySelector('header').scrollWidth===el.querySelector('header').clientWidth));
+ console.log('320px editor, WebDAV, long shortcut and CSV margins OK');
+ await open('normal',920,720);await act('settings');
  await act('import');await page.setInputFiles('#csv-file',{name:'example.csv',mimeType:'text/csv',buffer:Buffer.from('fixture')});
  await page.waitForSelector('.csv-row');
  await page.click('#preview .all');

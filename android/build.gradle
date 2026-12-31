@@ -20,8 +20,8 @@ android {
         applicationId 'dev.velin.app'
         minSdk 26
         targetSdk 35
-        versionCode = (System.getenv('VELIN_VERSION_CODE') ?: '8').toInteger()
-        versionName '0.1.7'
+        versionCode = (System.getenv('VELIN_VERSION_CODE') ?: '9').toInteger()
+        versionName '0.1.8'
     }
 
     sourceSets {

@@ -54,6 +54,25 @@ public class FillPolicyTest {
         assertFalse(FillPolicy.permits("org.browser", "org.browser", 12, 11));
     }
 
+    @Test public void fieldPositionsExcludeTheScrollingHeader() {
+        assertEquals(-1, FillPolicy.fieldIndex(0, 1, 3));
+        assertEquals(0, FillPolicy.fieldIndex(1, 1, 3));
+        assertEquals(1, FillPolicy.fieldIndex(2, 1, 3));
+        assertEquals(2, FillPolicy.fieldIndex(3, 1, 3));
+        assertEquals(-1, FillPolicy.fieldIndex(4, 1, 3));
+        assertEquals(0, FillPolicy.fieldIndex(0, 0, 1));
+        assertEquals(0, FillPolicy.fieldIndex(2, 2, 1));
+    }
+
+    @Test public void invalidPositionsNeverResolveToAField() {
+        assertEquals(-1, FillPolicy.fieldIndex(1, 1, 0));
+        assertEquals(-1, FillPolicy.fieldIndex(-1, 1, 3));
+        assertEquals(-1, FillPolicy.fieldIndex(1, -1, 3));
+        assertEquals(-1, FillPolicy.fieldIndex(1, 1, -1));
+        assertEquals(-1, FillPolicy.fieldIndex(Integer.MIN_VALUE, 1, Integer.MAX_VALUE));
+        assertEquals(-1, FillPolicy.fieldIndex(Integer.MAX_VALUE, 1, 1));
+    }
+
     @Test public void settingsRequestsTakeNoPayloadOrDuplicateKeys() {
         AutofillCommand status = AutofillCommand.parse("{\"id\":9,\"cmd\":\"autofillStatus\"}");
         assertNotNull(status);
