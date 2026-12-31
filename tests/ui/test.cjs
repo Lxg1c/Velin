@@ -34,6 +34,15 @@ const assert = require('node:assert/strict');
    assert.ok(await page.locator('dialog.settings').evaluate(el=>
      el.scrollHeight<=el.clientHeight && el.scrollWidth<=el.clientWidth));
  };
+ const checkDropdown=async selector=>{
+   assert.ok(await page.locator(selector).evaluate(el=>{
+     const arrow=getComputedStyle(el.parentElement,'::after');
+     const inset=parseFloat(arrow.right);
+     return inset>=12 && arrow.pointerEvents==='none' &&
+       parseFloat(getComputedStyle(el).paddingRight)>=inset+16 &&
+       el.offsetHeight===el.closest('label').offsetHeight;
+   }),selector+' should leave space for the arrow and stay on one row');
+ };
  const authSubmit=page.locator('#auth button[type=submit]');
  const master=page.locator('#master');
  const confirmation=page.locator('#confirm');
@@ -363,6 +372,7 @@ const assert = require('node:assert/strict');
  await page.waitForSelector('#sync:enabled');
  await act('settings');
  await fullRows();
+ await checkDropdown('#idle');
  await act('autofill');await act('enableAutofill');
  assert.equal((await authStats()).autofill,true);
  await page.click('dialog [data-act=settings]');
@@ -384,6 +394,7 @@ const assert = require('node:assert/strict');
  for(const [os,name] of [['windows','Windows Hello'],['macos','Touch ID']]){
    await open(os,920,720);
    await act('settings');await settingsFit();
+   await checkDropdown('#idle');
    await page.selectOption('#idle','240');
    await page.waitForSelector('#idle:enabled');
    await act('methods');
@@ -393,6 +404,7 @@ const assert = require('node:assert/strict');
    await page.fill('#enroll-master','fixture');
    await page.click('#enroll .primary');
    await act('enableToken');
+   await checkDropdown('#token-slot');
    assert.equal(await page.inputValue('#token-slot'),'2');
    await page.fill('#enroll-master','fixture');
    await page.click('#enroll .primary');
@@ -427,6 +439,7 @@ const assert = require('node:assert/strict');
  await open('normal',920,720);
  await act('settings');await settingsFit();await capture('settings');
  await act('hostLan');await page.waitForSelector('[data-act=pairCode]');await settingsFit();await capture('host');
+ await checkDropdown('#lan-address');
  await act('pairCode'); await page.waitForSelector('canvas');
  await page.keyboard.press('Escape');
  assert.equal(await page.evaluate(()=>window.cancelPair),true);

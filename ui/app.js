@@ -1017,8 +1017,8 @@ function settings() {
       <p>Открывайте хранилище без повторного ввода мастер-пароля.</p>
       <button class="soft methods" data-act="methods">${icon('key')} Способы входа</button>`}
     <label class="choice">Автоблокировка
-      <select id="idle" aria-label="Автоблокировка при бездействии">${idleOptions.map(([n, label]) =>
-        `<option value="${n}" ${n === (vault.idleMinutes ?? 5) ? 'selected' : ''}>${label}</option>`).join('')}</select>
+      <span class="dropdown"><select id="idle" aria-label="Автоблокировка при бездействии">${idleOptions.map(([n, label]) =>
+        `<option value="${n}" ${n === (vault.idleMinutes ?? 5) ? 'selected' : ''}>${label}</option>`).join('')}</select></span>
     </label>
     <p class="idle-hint">${android ? 'При выходе из приложения хранилище блокируется.' :
       'Если закрыть окно или заблокировать экран, вход потребуется сразу.'}</p>
@@ -1070,7 +1070,7 @@ function connectionPanel() {
       `${host ? `
         <p>В той же сети откройте «По Wi-Fi» на другом устройстве и введите код.</p>
         ${link.addresses?.length > 1 ? `<label class="addresses">IP-адрес
-          <select id="lan-address">${link.addresses.map(ip => `<option>${escapeText(ip)}</option>`).join('')}</select>
+          <span class="dropdown"><select id="lan-address">${link.addresses.map(ip => `<option>${escapeText(ip)}</option>`).join('')}</select></span>
         </label>` : `<div class="addresses">${escapeText(link.url || 'Нет адреса локальной сети')}</div>`}
         ${link.url ? `<button class="soft" data-act="pairCode">${icon('qr')} Показать код</button>` :
           '<p>Подключитесь к домашней сети и нажмите кнопку синхронизации в главном окне.</p>'}
@@ -1139,7 +1139,7 @@ function enroll(action) {
     <p class="warning">${token ? 'Человек с этим ключом и доступом к компьютеру сможет открыть хранилище.' :
       'Любой, кто пройдёт эту системную проверку на компьютере, сможет открыть хранилище.'}</p>
     <form id="enroll" autocomplete="off">
-      ${token ? '<label class="choice">Слот YubiKey<select id="token-slot"><option value="1">1</option><option value="2" selected>2</option></select></label>' : ''}
+      ${token ? '<label class="choice">Слот YubiKey<span class="dropdown"><select id="token-slot"><option value="1">1</option><option value="2" selected>2</option></select></span></label>' : ''}
       ${secretInput('enroll-master','Мастер-пароль','off')}
       ${errorArea}
       <div class="actions">
@@ -1253,7 +1253,7 @@ async function beginPhone(address) {
     if (target !== phoneView) return;
     target.innerHTML = `<canvas aria-label="QR-код для входа"></canvas>
       ${challenge.addresses?.length > 1 ? `<label class="addresses">IP-адрес
-        <select>${challenge.addresses.map(ip => `<option>${escapeText(ip)}</option>`).join('')}</select>
+        <span class="dropdown"><select>${challenge.addresses.map(ip => `<option>${escapeText(ip)}</option>`).join('')}</select></span>
       </label>` : ''}
       <small></small>`;
     const selector = $('select', target);

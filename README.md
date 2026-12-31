@@ -5,12 +5,12 @@ English · [Russian](README.ru.md)
 <p align="center"><b>A local password manager built in Rust</b><br>Keep your vault on your devices. Pair them over Wi-Fi. Fill one field at a time.</p>
 
 <p align="center">
-  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.6/Velin-Setup-x64.exe"><img src="docs/windows.svg" width="31%" alt="Download the Windows x64 installer"></a>
-  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.6/Velin-Android.apk"><img src="docs/android.svg" width="31%" alt="Download the Android APK"></a>
-  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.6/Velin-macOS-universal.dmg"><img src="docs/macos.svg" width="31%" alt="Download the macOS disk image for Apple silicon and Intel"></a>
+  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.7/Velin-Setup-x64.exe"><img src="docs/windows.svg" width="31%" alt="Download the Windows x64 installer"></a>
+  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.7/Velin-Android.apk"><img src="docs/android.svg" width="31%" alt="Download the Android APK"></a>
+  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.7/Velin-macOS-universal.dmg"><img src="docs/macos.svg" width="31%" alt="Download the macOS disk image for Apple silicon and Intel"></a>
 </p>
 
-<p align="center"><a href="https://github.com/Lxg1c/Velin/releases/tag/v0.1.6">Version 0.1.6</a>　·　<a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.6/SHA256SUMS.txt">SHA-256 checksums</a>　·　<a href="docs/security.en.md">Security</a>　·　<a href="docs/build.en.md">Build from source</a></p>
+<p align="center"><a href="https://github.com/Lxg1c/Velin/releases/tag/v0.1.7">Version 0.1.7</a>　·　<a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.7/SHA256SUMS.txt">SHA-256 checksums</a>　·　<a href="docs/security.en.md">Security</a>　·　<a href="docs/build.en.md">Build from source</a></p>
 
 <p align="center"><a href="#create-your-vault">First launch</a>　·　<a href="#quick-fill">Quick fill</a>　·　<a href="#sync-over-wi-fi">Wi-Fi sync</a>　·　<a href="#import-from-a-browser">Import</a>　·　<a href="#back-up-your-vault">Backups</a></p>
 
@@ -22,9 +22,9 @@ English · [Russian](README.ru.md)
 
 | Platform | Installation |
 | --- | --- |
-| [Windows x64](https://github.com/Lxg1c/Velin/releases/download/v0.1.6/Velin-Setup-x64.exe) | Quit Velin from the system tray before updating. Run the installer and open Velin from the Start menu. Requires [WebView2](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). The installer has no publisher signature. |
-| [Android 8+](https://github.com/Lxg1c/Velin/releases/download/v0.1.6/Velin-Android.apk) | Open the APK on an ARM64 or x86-64 device with a current Android System WebView. Install updates over the existing app to preserve the local vault. [Android guide](android/README.en.md) |
-| [macOS 12+](https://github.com/Lxg1c/Velin/releases/download/v0.1.6/Velin-macOS-universal.dmg) | Drag Velin into Applications. The universal build supports Apple silicon and Intel. It has an ad hoc signature and has not been tested on a Mac. macOS may block it because it lacks Developer ID signing and notarization. |
+| [Windows x64](https://github.com/Lxg1c/Velin/releases/download/v0.1.7/Velin-Setup-x64.exe) | Quit Velin from the system tray before updating. Run the installer and open Velin from the Start menu. Requires [WebView2](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). The installer has no publisher signature. |
+| [Android 8+](https://github.com/Lxg1c/Velin/releases/download/v0.1.7/Velin-Android.apk) | Open the APK on an ARM64 or x86-64 device with a current Android System WebView. Install updates over the existing app to preserve the local vault. [Android guide](android/README.en.md) |
+| [macOS 12+](https://github.com/Lxg1c/Velin/releases/download/v0.1.7/Velin-macOS-universal.dmg) | Drag Velin into Applications. The universal build supports Apple silicon and Intel. It has an ad hoc signature and has not been tested on a Mac. macOS may block it because it lacks Developer ID signing and notarization. |
 
 Download files from [GitHub Releases](https://github.com/Lxg1c/Velin/releases) and compare the SHA-256 digest of each download with the checksums for that version.
 

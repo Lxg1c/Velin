@@ -500,7 +500,6 @@ dialog .return { margin-top: 12px }
 @media (max-width: 360px) {
   .open-existing .soft { font-size: 13px; padding-inline: 4px }
   .choice { gap: 5px }
-  .choice select { padding-inline: 6px }
 }
 .setting .keys .icon { width: 16px; height: 16px; margin-right: 8px }
 .setting p:last-child { margin-bottom: 0 }
@@ -511,6 +510,19 @@ dialog .return { margin-top: 12px }
 .addresses { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; color: var(--aqua) }
 .connection label.addresses { justify-content: space-between; color: var(--text); font-weight: 550; font-size: 14px }
 .addresses select { padding: 6px 9px; border: 1px solid var(--line); background: #222c44; border-radius: 9px; color: var(--text); font: inherit }
+.dropdown { position: relative; display: inline-flex }
+@media not (forced-colors: active) {
+  .dropdown select {
+    -webkit-appearance: none; appearance: none;
+    padding-inline: 14px 36px; cursor: pointer;
+  }
+  .dropdown::after {
+    content: ''; pointer-events: none; position: absolute;
+    right: 15px; top: 50%; width: 7px; height: 7px;
+    border: solid var(--text); border-width: 0 2px 2px 0;
+    transform: translateY(-70%) rotate(45deg);
+  }
+}
 #pairing { text-align: center }
 #pairing canvas { max-width: min(226px, 100%); background: #fff; image-rendering: pixelated; border-radius: 12px }
 .pair-ip { color: var(--muted); margin: 8px auto; font-size: 14px }
