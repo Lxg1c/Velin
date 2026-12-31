@@ -8,7 +8,7 @@
     '5': { name:'Microsoft', fields: [['Email','x',false],['Пароль','fixture-only',true]] },
     '6': { name:'Netflix', fields: [['Email','x',false],['Пароль','fixture-only',true]] }
   };
-  let auth = !location.hash.includes('new') && location.hash !== '#locked';
+  let auth = !location.hash.includes('new') && !location.hash.includes('locked');
   let exists = !location.hash.includes('new');
   let sync = location.hash === '#connected' ? {url:'https://cloud.example/velin.bin',login:'alex'} : null;
   let next = 7;
@@ -19,8 +19,9 @@
     window.receive({event:quick ? 'quick' : 'normal'});
   };
   // Test values only. Keep counters but never retain a submitted passphrase.
-  const authMock = window.authMock = {creates:0, resizes:[], guides:[]};
+  const authMock = window.authMock = {creates:0, resizes:[], guides:[], enrollments:0, dismissals:0};
   let enabled = false;
+  let offerDismissed = false;
   let tokenEnabled = false;
   let idleMinutes = 5;
   let phoneId = null;
@@ -32,6 +33,10 @@
   window.ipc = {postMessage(raw) {
     const message = JSON.parse(raw);
     const {id,cmd,entry,index,fields,name,account,avatar,hotkey,login,url,indices,master,mode,height} = message;
+    if (cmd === authMock.fail) {
+      setTimeout(()=>window.receive({id,ok:false,error:'Test cancellation'}),25);
+      return;
+    }
     function run() {
       switch (cmd) {
         case 'passwordGuide':
@@ -41,7 +46,11 @@
           authMock.guides.push(message.guide);
           return null;
         case 'resize': authMock.resizes.push({mode,height});return null;
-        case 'deviceStatus': return {available:true,enabled,tokenAvailable:true,tokenEnabled,persistent:platform.os!=='macos'};
+        case 'deviceStatus': return {available:!location.hash.includes('unavailable'),enabled,offerDismissed,tokenAvailable:true,tokenEnabled,persistent:platform.os!=='macos'};
+        case 'dismissDeviceOffer':
+          if (!auth || platform.os!=='android' || Object.keys(message).sort().join()!=='cmd,id') throw new Error('Invalid dismissal');
+          authMock.dismissals++;
+          offerDismissed=true;return null;
         case 'setIdle':idleMinutes=message.minutes;return {idleMinutes};
         case 'autofillStatus':return {available:true,enabled:!!authMock.autofill};
         case 'enableAutofill':authMock.autofill=true;return true;
@@ -52,8 +61,9 @@
         case 'unlockToken':auth=tokenEnabled;return state();
         case 'enableDevice':
           if(platform.os!=='android' && !master) throw new Error('No enrollment password');
+          authMock.enrollments++;
           enabled=true;return null;
-        case 'disableDevice': enabled=false;return null;
+        case 'disableDevice': enabled=false;offerDismissed=true;return null;
         case 'approveDesktop': authMock.approved=enabled && auth;return null;
         case 'unlockDevice':auth=enabled;return state();
         case 'enablePhone':phoneId=JSON.parse(raw).device;return state();

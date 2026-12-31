@@ -25,7 +25,8 @@
 
 | Команда | Назначение |
 | --- | --- |
-| `deviceStatus` | `available` и `enabled`, на компьютере также `persistent`, `tokenAvailable` и `tokenEnabled` |
+| `deviceStatus` | `available` и `enabled`, на Android также `offerDismissed` (по умолчанию false), на компьютере `persistent`, `tokenAvailable` и `tokenEnabled` |
+| `dismissDeviceOffer` | Только на Android при открытом хранилище. Без параметров. Возвращает null после записи локальной настройки «Больше не предлагать». Ручное включение быстрого входа остаётся доступным |
 | `enableDevice`, `disableDevice` | Настроить системную проверку при открытом хранилище. Для включения на компьютере нужен `master` |
 | `unlockDevice` | Запросить системное подтверждение и получить состояние открытого хранилища |
 | `enableToken`, `disableToken`, `unlockToken` | YubiKey на компьютере. Для включения нужны `master` и номер настроенного слота `slot` (1 или 2). Нативная часть вызывает ykman |

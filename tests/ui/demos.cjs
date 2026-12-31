@@ -317,6 +317,9 @@ async function recordMaster(create) {
  }
  await phone.click('#auth button[type=submit]');
  await home.keyboard.press('Escape');
+ await phone.waitForSelector('#skip-device-offer');
+ await snap(2300);
+ await phone.click('.device-offer .actions .soft');
  await phone.mouse.move(0,0);
  await home.locator('.service').first().click();
  await snap(1900);

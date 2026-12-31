@@ -5,12 +5,12 @@
 <p align="center"><b>Менеджер паролей на Rust для Windows, Android и macOS</b><br>Храните данные локально. Переносите их по домашней сети. Выбирайте, какое поле вставить.</p>
 
 <p align="center">
-  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.9/Velin-Setup-x64.exe"><img src="docs/windows.svg" width="31%" alt="Скачать установщик Windows x64"></a>
-  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.9/Velin-Android.apk"><img src="docs/android.svg" width="31%" alt="Скачать APK Android"></a>
-  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.9/Velin-macOS-universal.dmg"><img src="docs/macos.svg" width="31%" alt="Скачать DMG Apple Silicon и Intel"></a>
+  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.10/Velin-Setup-x64.exe"><img src="docs/windows.svg" width="31%" alt="Скачать установщик Windows x64"></a>
+  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.10/Velin-Android.apk"><img src="docs/android.svg" width="31%" alt="Скачать APK Android"></a>
+  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.10/Velin-macOS-universal.dmg"><img src="docs/macos.svg" width="31%" alt="Скачать DMG Apple Silicon и Intel"></a>
 </p>
 
-<p align="center"><a href="https://github.com/Lxg1c/Velin/releases/tag/v0.1.9">Версия 0.1.9</a>　·　<a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.9/SHA256SUMS.txt">SHA-256</a>　·　<a href="docs/security.md">Как защищены данные</a>　·　<a href="docs/build.md">Сборка</a></p>
+<p align="center"><a href="https://github.com/Lxg1c/Velin/releases/tag/v0.1.10">Версия 0.1.10</a>　·　<a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.10/SHA256SUMS.txt">SHA-256</a>　·　<a href="docs/security.md">Как защищены данные</a>　·　<a href="docs/build.md">Сборка</a></p>
 
 > [!IMPORTANT]
 > Это тестовая версия без независимого аудита безопасности. Начните с вымышленных данных. Не делайте Velin единственным местом хранения важных паролей и кодов восстановления.
@@ -32,9 +32,9 @@
 
 | Платформа | Что сделать |
 | --- | --- |
-| [Windows x64](https://github.com/Lxg1c/Velin/releases/download/v0.1.9/Velin-Setup-x64.exe) | Запустите установщик. Откройте Velin из меню «Пуск». Нужен [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Установщик без подписи издателя. |
-| [Android 8+](https://github.com/Lxg1c/Velin/releases/download/v0.1.9/Velin-Android.apk) | Откройте APK на телефоне. Поддерживаются ARM64 и x86-64. [Подробнее о мобильной версии](android/README.md). |
-| [macOS 12+](https://github.com/Lxg1c/Velin/releases/download/v0.1.9/Velin-macOS-universal.dmg) | Откройте образ и перетащите Velin в «Программы». Сборка для Apple Silicon и Intel. Запуск на Mac не проверен. Нет подписи Developer ID и нотариального заверения Apple, поэтому система может заблокировать запуск. Доступна [сборка из исходников](docs/build.md). |
+| [Windows x64](https://github.com/Lxg1c/Velin/releases/download/v0.1.10/Velin-Setup-x64.exe) | Запустите установщик. Откройте Velin из меню «Пуск». Нужен [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Установщик без подписи издателя. |
+| [Android 8+](https://github.com/Lxg1c/Velin/releases/download/v0.1.10/Velin-Android.apk) | Откройте APK на телефоне. Поддерживаются ARM64 и x86-64. [Подробнее о мобильной версии](android/README.md). |
+| [macOS 12+](https://github.com/Lxg1c/Velin/releases/download/v0.1.10/Velin-macOS-universal.dmg) | Откройте образ и перетащите Velin в «Программы». Сборка для Apple Silicon и Intel. Запуск на Mac не проверен. Нет подписи Developer ID и нотариального заверения Apple, поэтому система может заблокировать запуск. Доступна [сборка из исходников](docs/build.md). |
 
 Все три файла находятся в [Releases](https://github.com/Lxg1c/Velin/releases). Сверьте контрольную сумму скачанного файла с SHA-256 соответствующей версии.
 
@@ -98,7 +98,9 @@ Email и пароль уже стоят в форме для удобства. �
 
 ### Вход по отпечатку или коду экрана
 
-На совместимом телефоне с Android 11 и новее откройте Velin мастер-паролем. В **Настройки → Отпечаток или код экрана** включите быстрый вход и пройдите проверку Android. Функция добровольная. При каждом использовании [Android Keystore](https://developer.android.com/identity/sign-in/biometric-auth#auth-per-use) требует подтверждения сильной биометрией или системным PIN-кодом, паролем либо графическим ключом.
+На совместимом телефоне с Android 11 и новее после входа по мастер-паролю появится окно **Быстрый вход**. Нажмите **Включить** и пройдите проверку Android. В следующий раз на экране входа выберите **Отпечаток или код экрана**. При каждом использовании [Android Keystore](https://developer.android.com/identity/sign-in/biometric-auth#auth-per-use) требует подтверждения сильной биометрией или системным PIN-кодом, паролем либо графическим ключом.
+
+Нажмите **Позже**, чтобы вернуться к предложению при следующем входе по мастер-паролю. Чтобы скрыть его на этом телефоне, отметьте **Больше не предлагать** и нажмите **Закрыть**. Включить быстрый вход вручную можно в разделе **Настройки → Отпечаток или код экрана**.
 
 Любой, кто пройдёт эту проверку на телефоне, сможет открыть Velin. После сброса блокировки экрана ключ может стать недоступен. При удалении приложения стирается и локальная копия хранилища. Сохраните мастер-пароль и резервную копию отдельно.
 

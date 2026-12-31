@@ -303,6 +303,16 @@ function hideModal() {
   if (dialog.open) dialog.close();
   dialog.replaceChildren();
 }
+async function dismissModal() {
+  if (dialog.matches('[aria-busy=true]') || $('[aria-busy=true]', dialog)) return;
+  const optOut = $('#skip-device-offer', dialog);
+  if (!optOut?.checked) return hideModal();
+  await submit(dialog, async () => {
+    await request('dismissDeviceOffer');
+    deviceLogin.offerDismissed = true;
+    hideModal();
+  });
+}
 function modal(title, contents, css = '') {
   endDialog();
   dialog.className = 'glass ' + css;
@@ -602,6 +612,9 @@ function auth(join = '') {
       vault = await request(creating ? 'create' : join || 'unlock', args);
       render();
       if (!creating && !join) autoSync();
+      if (android && vault.unlocked && deviceLogin.available && !deviceLogin.enabled && !deviceLogin.offerDismissed) {
+        offerDeviceUnlock();
+      }
     });
   };
 }
@@ -1088,6 +1101,21 @@ function connectionPanel() {
       <button class="link subdued" data-act="disconnect">${host ? 'Остановить раздачу' : 'Отключить на устройстве'}</button>`}
     </div>`;
 }
+function offerDeviceUnlock() {
+  modal('Быстрый вход', `
+    <p>Открывать хранилище по отпечатку пальца или коду экрана?</p>
+    <p>Войти сможет любой, кто знает код экрана.</p>
+    <label><input id="skip-device-offer" type="checkbox">Больше не предлагать</label>
+    ${errorArea}
+    <div class="actions">
+      <button class="soft" data-act="dismiss">Позже</button>
+      <button class="primary" data-act="enableDevice">Включить</button>
+    </div>`, 'device-offer');
+  $('#skip-device-offer').onchange = event => {
+    $('.actions .soft', dialog).textContent = event.target.checked ? 'Закрыть' : 'Позже';
+  };
+}
+
 function deviceSettings() {
   const { available, enabled } = deviceLogin;
   const linked = vault.sync?.mode === 'lan';
@@ -1187,7 +1215,7 @@ async function deviceAction(button) {
     });
   }
   if (device.os !== 'android' && action.startsWith('enable')) return enroll(action);
-  const controls = $$('button:enabled', dialog);
+  const controls = $$('button:enabled, input:enabled', dialog);
   dialog.setAttribute('aria-busy', 'true');
   controls.forEach(node => { node.disabled = true; });
   try {
@@ -1197,7 +1225,13 @@ async function deviceAction(button) {
       alertUser('Вход на компьютере подтверждён');
     } else {
       deviceLogin = await request('deviceStatus');
-      if (button.isConnected) device.os === 'android' ? settings() : unlockMethods();
+      if (!button.isConnected) return;
+      if (dialog.classList.contains('device-offer')) {
+        if (!deviceLogin.enabled) return handleError('Не удалось включить быстрый вход.');
+        hideModal();
+        alertUser('Быстрый вход включён');
+      } else if (device.os === 'android') settings();
+      else unlockMethods();
     }
   } finally {
     dialog.removeAttribute('aria-busy');
@@ -1667,9 +1701,7 @@ async function act(button) {
     case 'connect': return setupCloud();
     case 'disconnect': return disconnect();
     case 'shortcut': return shortcut();
-    case 'dismiss':
-      if (!dialog.querySelector('[aria-busy=true]')) hideModal();
-      return;
+    case 'dismiss': return dismissModal();
     case 'add': return editor();
     case 'edit': {
       const id = selected;
@@ -1727,7 +1759,7 @@ document.addEventListener('paste', event => {
 });
 dialog.addEventListener('cancel', event => {
   event.preventDefault();
-  if (!dialog.matches('[aria-busy=true]') && !dialog.querySelector('[aria-busy=true]')) hideModal();
+  dismissModal().catch(handleError);
 });
 document.addEventListener('keydown', event => {
   if (!device || dialog.open || event.isComposing || event.defaultPrevented) return;

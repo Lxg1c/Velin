@@ -2,7 +2,7 @@
 
 [Velin overview](../README.md) · [Security](../docs/security.en.md) · [Build guide](../docs/build.en.md) · [Russian guide](README.md)
 
-This guide covers Velin 0.1.9. The app interface is in Russian. Button and menu names below are English translations.
+This guide covers Velin 0.1.10. The app interface is in Russian. Button and menu names below are English translations.
 
 ## Install or update
 
@@ -51,7 +51,9 @@ The suggestion has no account details. Velin sends the selected value through An
 
 ## Unlock with Android
 
-On Android 11 or later with a screen lock, open the vault with your master password. Go to **Settings → Fingerprint or screen lock → Enable quick unlock** and confirm in the system dialog. On the next launch, tap **Fingerprint or screen lock**.
+On Android 11 or later with a screen lock, Velin offers quick unlock after you create, connect or open a vault with your master password. Tap **Enable** and confirm in the Android dialog. The next time you open the vault, tap **Fingerprint or screen lock**. You can still use your master password.
+
+**Later** postpones the offer until the next master password sign-in. Check **Don’t ask again** and tap **Close** to hide it on this phone. Disabling quick unlock also hides the offer. This preference stays on the phone across app updates. You can enable the feature anytime in **Settings → Fingerprint or screen lock → Enable quick unlock**.
 
 Each unlock requires a Class 3 biometric or the device’s screen lock PIN, pattern or password. Anyone who can pass that check can open this vault on the phone.
 
@@ -88,6 +90,6 @@ For a signed release, supply the signing variables through a secrets manager and
 | `VELIN_STORE_PASSWORD` | Keystore password |
 | `VELIN_KEY_ALIAS` | Signing key alias |
 | `VELIN_KEY_PASSWORD` | Signing key password |
-| `VELIN_VERSION_CODE` | Optional integer override. Version 0.1.9 defaults to 10. Increase it for each update. |
+| `VELIN_VERSION_CODE` | Optional integer override. Version 0.1.10 defaults to 11. Increase it for each update. |
 
 The signed APK is at `android/build/outputs/apk/release/android-release.apk`. Back up your signing key for future updates and keep the keystore and passwords outside the repository. An APK signed with your own key cannot update an official Velin installation.

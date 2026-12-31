@@ -493,6 +493,7 @@ public final class MainActivity extends Activity {
     }
 
     private static final String CANCELLED = "Подтверждение отменено.";
+    private static final String OFFER_ERROR = "Не удалось сохранить выбор на этом устройстве.";
     private static final String DEVICE_ERROR = "Подтверждение Android недоступно. "
             + "Откройте хранилище мастер-паролем и проверьте настройки входа.";
 
@@ -523,6 +524,7 @@ public final class MainActivity extends Activity {
     };
 
     private void deviceAction(WebMessagePort sender, long id, String action, String linked) {
+        // Status is read-only. The WebView can request it before focus returns.
         if ("deviceStatus".equals(action)) {
             WORK.execute(() -> {
                 JSONObject data = new JSONObject();
@@ -536,7 +538,8 @@ public final class MainActivity extends Activity {
                     // Master-password access remains independent of the platform key.
                 }
                 try {
-                    data.put("available", available).put("enabled", enabled);
+                    data.put("available", available).put("enabled", enabled)
+                            .put("offerDismissed", DeviceOffer.dismissed(this));
                     main.post(() -> reply(sender, id, data, null));
                 } catch (JSONException ignored) {
                     main.post(() -> reply(sender, id, null, DEVICE_ERROR));
@@ -552,12 +555,18 @@ public final class MainActivity extends Activity {
         DeviceJob job = new DeviceJob(sender, id, action, linked);
         current = job;
         main.postDelayed(deviceTimeout, 120_000);
-        if ("approveDesktop".equals(action) || "disableDevice".equals(action)) {
+        if ("approveDesktop".equals(action) || "disableDevice".equals(action)
+                || "dismissDeviceOffer".equals(action)) {
             WORK.execute(() -> {
                 if (!live(job)) return;
                 try {
-                    if ("disableDevice".equals(action)) {
+                    if ("dismissDeviceOffer".equals(action)) {
+                        boolean saved = DeviceOffer.dismiss(this);
+                        main.post(() -> finishDevice(job, null, saved ? null : OFFER_ERROR));
+                    } else if ("disableDevice".equals(action)) {
                         DeviceKey.disable(this);
+                        // Failure to store a UI preference cannot undo key removal.
+                        DeviceOffer.dismiss(this);
                         main.post(() -> finishDevice(job, null, null));
                     } else if (DeviceKey.enabled(this) && DeviceKey.available(this)) {
                         main.post(() -> {

@@ -53,8 +53,8 @@ fn dispatch(engine: &mut Engine, req: &Value) -> Result<Value, String> {
             return Err("Эта операция доступна только на компьютере.".into());
         }
         Some(
-            action @ ("deviceStatus" | "enableDevice" | "disableDevice" | "unlockDevice"
-            | "approveDesktop"),
+            action @ ("deviceStatus" | "dismissDeviceOffer" | "enableDevice" | "disableDevice"
+            | "unlockDevice" | "approveDesktop"),
         ) => {
             return os_action(engine, req, id, action);
         }
@@ -336,6 +336,40 @@ pub extern "system" fn Java_dev_velin_app_AutofillActivity_nativeClose(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn device_offer_is_readable_while_locked_but_dismissal_requires_an_open_vault() {
+        let dir = std::env::temp_dir().join(format!("velin-offer-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let mut engine = Engine::new(dir.clone());
+        let status = json!({"id":1, "cmd":"deviceStatus"});
+        let dismiss = json!({"id":2, "cmd":"dismissDeviceOffer"});
+        assert_eq!(
+            dispatch(&mut engine, &status).unwrap(),
+            json!({"id":1, "device":"deviceStatus"})
+        );
+        assert!(dispatch(&mut engine, &dismiss).is_err());
+        for cmd in ["create", "unlock"] {
+            engine
+                .request(&json!({"cmd":cmd, "master":"temporary offer test password"}))
+                .unwrap();
+            assert!(dispatch(&mut engine, &status).is_ok());
+            assert_eq!(
+                dispatch(&mut engine, &dismiss).unwrap(),
+                json!({"id":2, "device":"dismissDeviceOffer"})
+            );
+            assert!(dispatch(
+                &mut engine,
+                &json!({"id":2, "cmd":"dismissDeviceOffer", "offerDismissed":false})
+            )
+            .is_err());
+            assert!(dispatch(&mut engine, &json!({"id":0, "cmd":"dismissDeviceOffer"})).is_err());
+            engine.lock();
+            assert!(dispatch(&mut engine, &status).is_ok());
+            assert!(dispatch(&mut engine, &dismiss).is_err());
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn fill_is_isolated_bound_to_one_owner_and_consumed_once() {
