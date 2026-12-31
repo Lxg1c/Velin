@@ -47,15 +47,19 @@ enum Message {
     Expired,
     Shortcut(u32),
     Open,
+    Lock,
     Exit,
 }
 
 fn tray(proxy: EventLoopProxy<Message>, icon: tray_icon::Icon) -> Result<TrayIcon, Failure> {
     let menu = Menu::new();
     menu.append(&MenuItem::with_id("show", "Открыть Velin", true, None))?;
+    menu.append(&MenuItem::with_id("lock", "Заблокировать", true, None))?;
     menu.append(&MenuItem::with_id("exit", "Выйти", true, None))?;
     MenuEvent::set_event_handler(Some(Arc::new(move |event| {
-        let _ = proxy.send_event(if event.id == "exit" {
+        let _ = proxy.send_event(if event.id == "lock" {
+            Message::Lock
+        } else if event.id == "exit" {
             Message::Exit
         } else {
             Message::Open
@@ -102,6 +106,7 @@ impl App {
     }
 
     fn hide(&mut self) {
+        self.layout.save_main(&self.window);
         self.window.set_visible(false);
         self.unlocked = false;
         self.target = None;
@@ -139,7 +144,8 @@ impl App {
             return self.answer(id, result);
         }
         if (!self.window.is_visible() || self.window.is_minimized())
-            && !matches!(command, "platform" | "state" | "lock")
+            && !matches!(command, "platform" | "lock")
+            && !(command == "state" && !self.unlocked)
         {
             return self.answer(id, Err("Хранилище заблокировано.".into()));
         }
@@ -190,8 +196,12 @@ impl App {
         let result = self.target.as_ref().unwrap().insert(value);
         match result {
             Ok(()) => {
+                // Discard the destination, picker and all pending replies. Only
+                // the native, idle-limited vault session survives a successful fill.
+                self.target = None;
+                self.worker.invalidate();
                 self.answer(id, Ok(Value::Null));
-                self.hide();
+                notify(&self.view, "filled");
             }
             Err(message) => {
                 self.window.set_visible(true);
@@ -290,7 +300,7 @@ fn run() -> Result<(), Failure> {
         .with_visible(false)
         .with_window_icon(Some(icon))
         .build(&events)?;
-    let layout = Layout::new(&window);
+    let layout = Layout::new(&window, dir.join("window.json"));
     platform::watch_session(&window);
     let view = bridge::webview(&window, dir.join("WebView"), events.create_proxy())?;
     let proxy = events.create_proxy();
@@ -322,6 +332,7 @@ fn run() -> Result<(), Failure> {
             app.hide();
         }
         if Instant::now() >= tick {
+            app.layout.save_main(&app.window);
             app.clear_clipboard(false);
             tick = Instant::now() + Duration::from_secs(1);
         }
@@ -356,11 +367,16 @@ fn run() -> Result<(), Failure> {
                 }
             }
             Event::UserEvent(Message::Open) | Event::Reopen { .. } => app.show(false),
+            Event::UserEvent(Message::Lock) => {
+                app.clear_clipboard(true);
+                app.hide();
+            }
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
             } => app.hide(),
             Event::UserEvent(Message::Exit) | Event::LoopDestroyed => {
+                app.layout.save_main(&app.window);
                 app.worker.lock();
                 app.clear_clipboard(true);
                 *flow = ControlFlow::Exit;

@@ -313,7 +313,8 @@ mod tests {
             .with_inner_size(START)
             .build(&events)
             .unwrap();
-        let mut layout = Layout::new(&window);
+        let temp = std::env::temp_dir().join(format!("velin-ipc-test-{}", std::process::id()));
+        let mut layout = Layout::new(&window, temp.join("window.json"));
         let width = || {
             window
                 .inner_size()
@@ -333,7 +334,6 @@ mod tests {
             layout.locked(&window);
             assert!(width().abs_diff(438) <= 1);
         }
-        let temp = std::env::temp_dir().join(format!("velin-ipc-test-{}", std::process::id()));
         let view = webview(&window, temp, events.create_proxy()).unwrap();
         let deadline = Instant::now() + Duration::from_secs(15);
         let mut ready = false;

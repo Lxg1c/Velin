@@ -91,6 +91,40 @@ fn roundtrip_and_lifecycle() {
 }
 
 #[test]
+fn consecutive_field_reads_refresh_only_the_active_session() {
+    let dir = tempdir().unwrap();
+    let mut engine = Engine::new(dir.path().into());
+    engine
+        .request(&json!({"cmd":"create","master":MASTER}))
+        .unwrap();
+    let state = engine
+        .request(
+            &json!({"cmd":"save","entry":null,"name":"Example","fields":[
+                {"label":"Email","value":"demo@example.test","secret":false},
+                {"label":"Password","value":SECRET,"secret":true}
+            ]}),
+        )
+        .unwrap();
+    let entry = &state["entries"][0];
+    let id = entry["id"].as_str().unwrap();
+    let revision = entry["revision"].as_str();
+    let disk = storage::read(&engine.path()).unwrap();
+
+    for (index, expected) in [(0, "demo@example.test"), (1, SECRET)] {
+        engine.session.as_mut().unwrap().active = Instant::now() - Duration::from_secs(240);
+        let before = Instant::now();
+        let field = engine.checked_field(id, index, revision).unwrap();
+        assert_eq!(field.as_str(), expected);
+        assert!(engine.session.as_ref().unwrap().active >= before);
+    }
+
+    engine.session.as_mut().unwrap().active = Instant::now() - IDLE;
+    assert_eq!(engine.checked_field(id, 1, revision).unwrap_err(), LOCKED);
+    assert!(engine.session.is_none());
+    assert_eq!(storage::read(&engine.path()).unwrap(), disk);
+}
+
+#[test]
 fn rejects_damage_and_domain_mixups() {
     let key = Key::derive(MASTER, crypto::random().unwrap()).unwrap();
     let vault = Vault::default();

@@ -67,6 +67,7 @@ Network snapshots include vault records. Sync settings stay local. Optional WebD
 
 ## Limits of protection
 
+- **Desktop session.** A successful fill leaves the vault unlocked in memory for the next field. Anyone with access to the unlocked desktop can reopen it until it locks. The five-minute idle timer still runs while the picker is hidden. To lock immediately, choose **Lock** in the tray or menu bar, close the main window or dismiss the picker with Esc.
 - **Compromised devices.** Malware in your session can record keystrokes, inspect memory or change the destination window. Lock the vault when you leave a device.
 - **Quick fill.** Windows checks the process, thread, window title and Win32 control. macOS uses Accessibility. Verify the site and target field yourself. Quick fill rejects control characters and line breaks.
 - **Clipboard.** Another app may read a value before Velin clears it. Clipboard history may retain earlier copies.

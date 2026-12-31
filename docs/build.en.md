@@ -1,4 +1,4 @@
-# Building Velin 0.1.4
+# Building Velin 0.1.5
 
 Run the commands below from the repository root. This is a Cargo workspace. Use stable Rust and the committed `Cargo.lock`. The tests use fictional data. The LAN tests need loopback access and a free TCP port 47631.
 
@@ -47,7 +47,7 @@ bash macos/package.sh
 
 The script writes `dist/Velin-macOS.dmg`. Distribution with Developer ID requires a signing certificate and Apple notarization.
 
-The 0.1.4 release image was cross-compiled on Windows. Both Mach-O slices have ad hoc signatures. The build checks covered both architectures and the HFS+ file system. Launching the app on a Mac remains unverified.
+The 0.1.5 release image was cross-compiled on Windows. Both Mach-O slices have ad hoc signatures. The build checks covered both architectures and the HFS+ file system. Launching the app on a Mac remains unverified.
 
 To package a prepared `Velin.app` outside macOS, use the [Rust packaging tool](../macos/dmg/src/main.rs). It copies just the three files in this build's bundle layout, `Info.plist`, `Velin.icns` and the `Velin` executable. It checks file permissions and HFS+ integrity and refuses to overwrite an existing image. For a signed bundle with additional resources, use the macOS script above.
 
@@ -84,4 +84,4 @@ The [build workflow](../.github/workflows/build.yml) runs on tags matching `v*`.
 
 Keep user vaults, CSV exports, signing keys and device settings out of GitHub. See the [security model](security.en.md) for details.
 
-Use the version number alone for the GitHub release title, for example `0.1.4`. Use `v0.1.4` for the tag. Show the same number without “Beta” in both READMEs and update their download links to point to the tag. Set the prerelease flag separately on GitHub.
+Use the version number alone for the GitHub release title, for example `0.1.5`. Use `v0.1.5` for the tag. Show the same number without “Beta” in both READMEs and update their download links to point to the tag. Set the prerelease flag separately on GitHub.

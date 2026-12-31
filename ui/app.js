@@ -49,17 +49,6 @@ function icon(name) {
     stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${glyphs[name]}"/></svg>`;
 }
 
-const logo = `<svg viewBox="0 0 64 64" class="logo" aria-hidden="true">
-  <defs>
-    <linearGradient id="l1" x2=".6" y2="1"><stop stop-color="#b0fff8"/><stop offset="1" stop-color="#4374ec"/></linearGradient>
-    <linearGradient id="l2" x1="1" x2=".15" y2="1"><stop stop-color="#ddfffe"/><stop offset=".55" stop-color="#4ce2db"/><stop offset="1" stop-color="#6ac1ff"/></linearGradient>
-  </defs>
-  <path d="M4 10Q3 7 7 7H18Q21 7 23 11L38 44 31 58Q27 58 26 55Z" fill="url(#l1)"/>
-  <path d="M30 58Q26 58 24 51L42 11Q44 7 48 7H58Q62 7 60 11L39 54Q37 58 34 58Z" fill="url(#l2)"/>
-  <path d="M24 51 42 11Q44 7 48 7H58" fill="none" stroke="#fff" stroke-opacity=".6"/>
-</svg>`;
-const brand = `<div class="brand">${logo}Velin</div>`;
-
 // Only a user-selected 48×48 RGBA bitmap can become an account icon. No URLs,
 // encoded files, metadata, or markup cross the vault bridge.
 const avatarSize = 48;
@@ -226,6 +215,7 @@ function request(cmd, args = {}) {
 
 window.receive = message => {
   if (message.event) {
+    if (message.event === 'filled') return clearSession();
     if (['quick', 'normal', 'locked'].includes(message.event)) start();
     return;
   }
@@ -273,7 +263,7 @@ async function start() {
     if (vault.unlocked) autoSync();
   } catch (error) {
     if (error !== cancelled) {
-      app.innerHTML = `<section class="glass auth">${brand}<p>${escapeText(error)}</p>
+      app.innerHTML = `<section class="glass auth"><p>${escapeText(error)}</p>
         <button class="primary" data-act="retry">Повторить</button></section>`;
     }
   }
@@ -383,7 +373,7 @@ function resizeWindow(mode) {
   let lastHeight = -1;
   const fit = () => {
     if (panel && !panel.isConnected) return;
-    let measured = panel ? panel.getBoundingClientRect().height : mode === 'main' ? 640 : 480;
+    let measured = panel ? panel.getBoundingClientRect().height : mode === 'main' ? 720 : 480;
     if (advice) {
       // Resize the native window once, rather than recentering it on every frame.
       const current = advice.getBoundingClientRect().height;
@@ -556,10 +546,8 @@ function auth(join = '') {
   const title = creating ? 'Создайте хранилище' : lan ? 'Подключение по Wi-Fi' : join ? 'Подключить WebDAV' : 'Хранилище закрыто';
   app.innerHTML = `<section class="auth${creating ? ' setup' : ''}">
     ${device.quick ? tool('hide', 'close', 'Закрыть') : ''}
-    ${creating ? `<h1 class="setup-heading">${logo}${title}</h1>` : `${brand}
-      <h1>${title}</h1>
-      <p>${lan ? lanHelp : join ? 'Укажите адрес существующего файла и введите его мастер-пароль.'
-        : device.quick ? 'Введите мастер-пароль для быстрой вставки.' : 'Введите мастер-пароль для доступа к записям.'}</p>`}
+    <h1>${title}</h1>
+    ${join ? `<p>${lan ? lanHelp : 'Укажите адрес существующего файла и введите его мастер-пароль.'}</p>` : ''}
     <form id="auth" autocomplete="off">
       ${lan && android ? `<button class="soft" type="button" data-act="scanQr">${icon('qr')} Сканировать QR-код</button>` : ''}
       ${lan ? lanInputs() : join ? cloudInputs() : ''}
@@ -693,11 +681,11 @@ function emptySearch() {
 
 function home() {
   app.innerHTML = `<div id="home">
-    <header class="top">${brand}<div class="bar">
+    <header class="bar">
       <button id="sync" data-act="sync"></button>
       ${tool('settings','settings','Настройки')}
       ${tool('lock','lock','Заблокировать')}
-    </div></header>
+    </header>
     <div class="panes">
       <section class="glass directory">
         <header><h1>Сервисы</h1><span id="total"></span>${tool('add','add','Добавить сервис')}</header>
@@ -713,14 +701,16 @@ function home() {
 }
 
 function updateHome() {
+  const first = !vault.entries.length;
+  $('.panes').classList.toggle('first-run', first);
+  if (first) $('#search').value = '';
   const items = matches();
   $('#total').textContent = vault.entries.length;
   const current = items.find(item => item.id === selected);
   const entry = current || items[0];
   selected = entry?.id ?? null;
-  $('#services').innerHTML = items.length ? items.map((item, index) => service(item, index, item.id === selected)).join('')
-    : vault.entries.length ? emptySearch() : `<p class="empty-search">Пока нет записей</p>
-      <button class="link" data-act="add">${icon('add')} Добавить сервис</button>`;
+  $('#services').innerHTML = items.map((item, index) => service(item, index, item.id === selected)).join('')
+    || (first ? '' : emptySearch());
   drawServiceIcons($('#services'), items);
   showDetail(entry);
 }
@@ -728,12 +718,17 @@ function updateHome() {
 function showDetail(entry, animate = false) {
   const pane = $('#detail');
   pane.classList.toggle('selected-entry', animate);
+  pane.classList.toggle('placeholder', !entry);
   if (!entry) {
     $('.panes').classList.remove('view-entry');
-    pane.innerHTML = `<div class="empty"><span>${icon(vault.entries.length ? 'search' : 'vault')}</span>
-      <h2>${vault.entries.length ? 'Нет совпадений' : 'Добавьте первый сервис'}</h2>
-      <p>${vault.entries.length ? 'Попробуйте другое название.' : 'Сохраните логин, пароль и коды восстановления в одной записи.'}</p>
-      <button class="primary" data-act="add">${icon('add')} Добавить сервис</button></div>`;
+    pane.innerHTML = vault.entries.length
+      ? `<div class="empty"><span>${icon('search')}</span>
+          <h2>Нет совпадений</h2>
+          <button class="soft" data-act="resetSearch">Сбросить поиск</button></div>`
+      : `<div class="empty"><span>${icon('vault')}</span>
+          <h1>Ваше хранилище</h1>
+          <p>Сохраните логин, пароль и коды восстановления в одной записи.</p>
+          <button class="primary" data-act="add">${icon('add')} Добавить сервис</button></div>`;
     return;
   }
   pane.innerHTML = `
@@ -1007,22 +1002,28 @@ async function autoSync(manual = false) {
 function settings() {
   const android = device.os === 'android';
   modal('Настройки', `
-    ${connectionPanel()}
-    ${android ? deviceSettings() : ''}
-    <div class="setting">
-      <button class="soft" data-act="import">${icon('download')} Импорт паролей из CSV</button>
+    <div class="settings-grid">
+      <div>
+        ${connectionPanel()}
+        ${android ? deviceSettings() : ''}
+        <div class="setting">
+          <button class="soft" data-act="import">${icon('download')} Импорт паролей из CSV</button>
+        </div>
+      </div>
+      <div>
+        ${android ? '' : `<div class="setting">
+          <h3>${icon('keyboard')} Быстрая вставка</h3>
+          <p>После вставки хранилище остаётся открытым. Для блокировки выберите «Заблокировать» в меню значка приложения.</p>
+          ${device.hotkeyError ? '<p class="warning">Сочетание занято. Выберите другое.</p>' : ''}
+          <button class="soft keys" data-act="shortcut">${icon('edit')} ${kbd(device.hotkey)}</button>
+        </div>`}
+        <div class="setting">
+          <h3>${icon('shield')} Защита</h3>
+          <p>Автоблокировка через 5 минут бездействия. Буфер обмена доступен другим приложениям. Через 30 секунд приложение попробует очистить его.</p>
+        </div>
+      </div>
     </div>
-    ${android ? '' : `<div class="setting">
-      <h3>${icon('keyboard')} Быстрая вставка</h3>
-      <p>Поставьте курсор в нужное поле, нажмите сочетание и выберите сервис.</p>
-      ${device.hotkeyError ? '<p class="warning">Сочетание занято. Выберите другое.</p>' : ''}
-      <button class="soft keys" data-act="shortcut">${icon('edit')} ${kbd(device.hotkey)}</button>
-    </div>`}
-    <div class="setting">
-      <h3>${icon('shield')} Защита</h3>
-      <p>Автоблокировка через 5 минут бездействия. Другие приложения могут читать буфер обмена. Velin попробует очистить его через 30 секунд.</p>
-    </div>
-    ${errorArea}`);
+    ${errorArea}`, android ? '' : 'settings');
 }
 function connectionPanel() {
   const link = vault.sync;
@@ -1132,7 +1133,7 @@ async function beginPhone(address) {
   stopPhone();
   app.innerHTML = `<section class="auth phone">
     ${device.quick ? tool('hide', 'close', 'Закрыть') : ''}
-    ${brand}<h1>Вход с телефона</h1>
+    <h1>Вход с телефона</h1>
     <p>Откройте настройки Velin на привязанном телефоне в той же сети. Выберите «Подтвердить вход на компьютере» и отсканируйте код.</p>
     <div id="phone-code">Получаем код…</div>
     ${errorArea}
@@ -1482,7 +1483,7 @@ function picker(entry = null) {
   app.innerHTML = `<section class="picker${entry ? ' picking-field' : ''}">
     <header>
       ${entry ? tool('quick-back', 'back', 'К сервисам')
-        + `<div class="label"><h1 dir="auto">${escapeText(displayName(entry))}</h1>${accountSubtitle(entry)}</div>` : logo + '<h1>Быстрая вставка</h1>'}
+        + `<div class="label"><h1 dir="auto">${escapeText(displayName(entry))}</h1>${accountSubtitle(entry)}</div>` : '<h1>Быстрая вставка</h1>'}
       ${tool('hide', 'close', 'Закрыть')}
     </header>
     ${entry ? '<p>Проверьте, кому передаёте данные.</p>' : searchBox()}
@@ -1519,6 +1520,10 @@ function options() {
 async function act(button) {
   const index = Number(button.closest('[data-i]')?.dataset.i);
   switch (button.dataset.act) {
+    case 'resetSearch':
+      $('#search').value = '';
+      updateHome();
+      return focusInput('#search');
     case 'retry': return start();
     case 'join': return auth('join');
     case 'joinLan': return auth('joinLan');

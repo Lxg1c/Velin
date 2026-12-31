@@ -5,12 +5,12 @@
 <p align="center"><b>Менеджер паролей на Rust для Windows, Android и macOS</b><br>Храните данные локально. Переносите их по домашней сети. Выбирайте, какое поле вставить.</p>
 
 <p align="center">
-  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.4/Velin-Setup-x64.exe"><img src="docs/windows.svg" width="31%" alt="Скачать установщик Windows x64"></a>
-  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.4/Velin-Android.apk"><img src="docs/android.svg" width="31%" alt="Скачать APK Android"></a>
-  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.4/Velin-macOS-universal.dmg"><img src="docs/macos.svg" width="31%" alt="Скачать DMG Apple Silicon и Intel"></a>
+  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.5/Velin-Setup-x64.exe"><img src="docs/windows.svg" width="31%" alt="Скачать установщик Windows x64"></a>
+  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.5/Velin-Android.apk"><img src="docs/android.svg" width="31%" alt="Скачать APK Android"></a>
+  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.5/Velin-macOS-universal.dmg"><img src="docs/macos.svg" width="31%" alt="Скачать DMG Apple Silicon и Intel"></a>
 </p>
 
-<p align="center"><a href="https://github.com/Lxg1c/Velin/releases/tag/v0.1.4">Версия 0.1.4</a>　·　<a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.4/SHA256SUMS.txt">SHA-256</a>　·　<a href="docs/security.md">Как защищены данные</a>　·　<a href="docs/build.md">Сборка</a></p>
+<p align="center"><a href="https://github.com/Lxg1c/Velin/releases/tag/v0.1.5">Версия 0.1.5</a>　·　<a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.5/SHA256SUMS.txt">SHA-256</a>　·　<a href="docs/security.md">Как защищены данные</a>　·　<a href="docs/build.md">Сборка</a></p>
 
 > [!IMPORTANT]
 > Это тестовая версия без независимого аудита безопасности. Начните с вымышленных данных. Не делайте Velin единственным местом хранения важных паролей и кодов восстановления.
@@ -32,9 +32,9 @@
 
 | Платформа | Что сделать |
 | --- | --- |
-| [Windows x64](https://github.com/Lxg1c/Velin/releases/download/v0.1.4/Velin-Setup-x64.exe) | Запустите установщик. Откройте Velin из меню «Пуск». Нужен [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Установщик без подписи издателя. |
-| [Android 8+](https://github.com/Lxg1c/Velin/releases/download/v0.1.4/Velin-Android.apk) | Откройте APK на телефоне. Поддерживаются ARM64 и x86-64. [Подробнее о мобильной версии](android/README.md). |
-| [macOS 12+](https://github.com/Lxg1c/Velin/releases/download/v0.1.4/Velin-macOS-universal.dmg) | Откройте образ и перетащите Velin в «Программы». Сборка для Apple Silicon и Intel. Запуск на Mac не проверен. Нет подписи Developer ID и нотариального заверения Apple, поэтому система может заблокировать запуск. Доступна [сборка из исходников](docs/build.md). |
+| [Windows x64](https://github.com/Lxg1c/Velin/releases/download/v0.1.5/Velin-Setup-x64.exe) | Запустите установщик. Откройте Velin из меню «Пуск». Нужен [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Установщик без подписи издателя. |
+| [Android 8+](https://github.com/Lxg1c/Velin/releases/download/v0.1.5/Velin-Android.apk) | Откройте APK на телефоне. Поддерживаются ARM64 и x86-64. [Подробнее о мобильной версии](android/README.md). |
+| [macOS 12+](https://github.com/Lxg1c/Velin/releases/download/v0.1.5/Velin-macOS-universal.dmg) | Откройте образ и перетащите Velin в «Программы». Сборка для Apple Silicon и Intel. Запуск на Mac не проверен. Нет подписи Developer ID и нотариального заверения Apple, поэтому система может заблокировать запуск. Доступна [сборка из исходников](docs/build.md). |
 
 Все три файла находятся в [Releases](https://github.com/Lxg1c/Velin/releases). Сверьте контрольную сумму скачанного файла с SHA-256 соответствующей версии.
 
@@ -42,7 +42,9 @@
 
 ## Один сервис, несколько аккаунтов
 
-Нажмите **+** рядом с заголовком «Сервисы». Укажите название и, если нужно, подпись аккаунта. Например, создайте две записи Steam с подписями «Личный» и «Рабочий». Поиск учитывает оба названия.
+Нажмите **Добавить сервис**. После сохранения первой записи появятся список и поиск. Чтобы добавить ещё один аккаунт, нажмите **+** рядом с заголовком «Сервисы». Например, для двух аккаунтов Steam можно задать подписи «Личный» и «Рабочий». Поиск учитывает название и подпись.
+
+На компьютере главное окно открывается в размере 920 × 720, если хватает места на экране. Приложение запоминает размер окна и было ли оно развёрнуто. Вход и быстрая вставка открываются в компактном окне.
 
 Email и пароль уже стоят в форме для удобства. Любое поле можно переименовать или удалить. Добавляйте логины, PIN-коды, запасные адреса и отдельные коды восстановления. У каждого поля есть своё название, значение и переключатель видимости. Кнопка с кубиком создаёт случайный пароль из 24 символов.
 
@@ -59,6 +61,8 @@ Email и пароль уже стоят в форме для удобства. �
 3. Введите название сервиса или подпись аккаунта. Выберите запись и затем нужное поле стрелками и клавишей <kbd>Enter</kbd>. Для отмены нажмите <kbd>Esc</kbd>.
 
 ![Поиск аккаунта Steam и выбор пароля в компактном окне](docs/quick.gif)
+
+**Как вставить и почту, и пароль.** Вставьте почту, перейдите в поле пароля и снова нажмите сочетание клавиш. После успешной вставки хранилище остаётся открытым до пяти минут бездействия. В это время любой, кто пользуется вашим разблокированным компьютером, может открыть записи. Перед уходом выберите **Заблокировать** в меню значка приложения.
 
 Сочетание меняется в **Настройки → Быстрая вставка**. На Mac для ввода необходимо разрешение «Универсальный доступ». При смене окна или потере фокуса Velin может отменить ввод. Приложение не проверяет домен сайта и не отправляет форму.
 

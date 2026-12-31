@@ -60,15 +60,6 @@ p { color: var(--muted); line-height: 1.55 }
 header { display: flex; align-items: center; gap: 12px; min-width: 0 }
 svg { flex-shrink: 0; display: block }
 .icon { width: 20px; height: 20px; pointer-events: none }
-.logo { width: 35px; height: 35px; filter: drop-shadow(0 3px 11px #4bdce047) }
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 26px;
-  font-weight: 650;
-  letter-spacing: -.9px;
-}
 
 #app {
   position: relative;
@@ -84,7 +75,6 @@ svg { flex-shrink: 0; display: block }
   background: #1b2233;
   border: 1px solid var(--line);
 }
-.loading { margin: auto; font-size: 32px; font-weight: 600 }
 .scroll, dialog {
   overflow: auto;
   min-height: 0;
@@ -147,17 +137,16 @@ body[data-mode=auth] #app { padding: 0; scrollbar-width: thin }
   padding: 26px 26px 24px;
   text-align: center;
 }
-.auth .brand { justify-content: center; margin: 0 auto 15px; font-size: 26px }
-.auth .logo { height: 34px; width: 34px }
 .auth h1 { font-size: 21px }
+.auth h1 + form { margin-top: 20px }
+.auth > .tool + h1 { padding-inline: 24px }
 .auth p { margin: 8px auto 16px; max-width: 360px; font-size: 14px; line-height: 1.44 }
 .auth .primary { min-height: 44px; font-size: 15px; width: 100% }
 .auth > .link { margin: 8px -9px -6px; max-width: calc(100% + 18px) }
 .auth .join { margin-top: 10px; min-height: 44px; width: 100% }
 .auth .icon { width: 18px; height: 18px }
 .setup.auth { padding: 22px 24px }
-.setup-heading { display: flex; justify-content: center; align-items: center; gap: 9px; margin: 2px 0 19px }
-.setup-heading .logo { height: 27px; width: 27px }
+.setup.auth h1 + form { margin-top: 19px }
 .setup #auth { gap: 14px }
 .master-setup { display: flex; flex-direction: column; gap: 13px }
 .master-setup .input-row { min-height: 48px; background-color: #20293b; font-size: 16px }
@@ -311,10 +300,9 @@ form[aria-busy="true"] button[type="submit"]::before {
   width: min(100%, 1270px);
   margin: auto;
 }
-.top { justify-content: space-between; padding-inline: 4px }
-.bar { display: flex; align-items: center; gap: 10px }
+.bar { gap: 10px }
 .bar button { background-color: var(--soft); color: #eef7ff; width: 42px; height: 42px; border-radius: 50% }
-#sync { width: auto; border-radius: 24px; padding: 0 16px; font-size: 14px; font-weight: 500 }
+#sync { margin-right: auto; width: auto; border-radius: 24px; padding: 0 16px; font-size: 14px; font-weight: 500 }
 #sync .icon { width: 18px; height: 18px }
 #sync.connected .icon { color: var(--aqua) }
 #sync.warning, .warning { color: var(--warning) }
@@ -329,6 +317,9 @@ form[aria-busy="true"] button[type="submit"]::before {
   gap: calc(var(--gap) * .8);
 }
 .directory, #detail { display: flex; flex-direction: column; min-height: 0; min-width: 0 }
+.first-run .directory { display: none }
+.first-run #detail { grid-column: 1 / -1 }
+#services .empty-search { display: none }
 .directory { padding: 18px 12px 12px }
 .directory header { margin: 0 9px 16px; gap: 9px }
 .directory h1 { font-size: 21px }
@@ -415,8 +406,9 @@ small { color: var(--muted); margin-top: 2px; font-size: 13px }
 .field [data-act=copy] { color: #afeceb; background: #89eff314 }
 .value { color: #f4fcff; line-height: 1.4; letter-spacing: 2.5px; font-size: 16px; overflow: hidden; white-space: nowrap; margin-top: 3px }
 .value.exposed { letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 15px/1.49 Consolas, monospace }
-.empty { margin: auto; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px }
-.empty p { max-width: 320px }
+#detail.placeholder { padding-block: 16px; overflow: auto }
+.empty { flex: none; margin: auto; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px }
+.empty p { max-width: 320px; text-wrap: balance }
 .empty > span {
   width: 74px;
   height: 74px;
@@ -465,7 +457,12 @@ dialog.editor { width: min(540px, 100% - 24px) }
 .field-head .tool { border-radius: 50%; width: 31px; height: 31px; flex-basis: 31px }
 .field-head .icon { width: 16px; height: 16px }
 .sensitive { display: flex; align-items: center; color: var(--muted); font-size: 13px; gap: 6px; cursor: pointer }
-.setting + .setting { border-top: 1px solid var(--line); margin-top: 19px; padding-top: 19px }
+.setting + .setting, .settings-grid > div + div { border-top: 1px solid var(--line); margin-top: 19px; padding-top: 19px }
+@media (min-width: 760px) {
+  dialog.settings { width: min(810px, 100% - 40px) }
+  .settings .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px }
+  .settings .settings-grid > div + div { border: 0; margin: 0; padding: 0 0 0 24px; border-left: 1px solid var(--line) }
+}
 .setting h3 { display: flex; gap: 10px; align-items: center; margin-bottom: 10px }
 .setting h3 .icon { color: var(--aqua) }
 .setting .keys .icon { width: 16px; height: 16px; margin-right: 8px }
@@ -531,7 +528,6 @@ dialog.import { width: min(560px, 100% - 24px) }
 }
 .picker header { margin: 0 6px 14px }
 .picker header h1 { font-size: 19px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
-.picker header .logo { width: 28px }
 .picker header button:last-child { margin-left: auto }
 .picker header .avatar { width: 34px; height: 34px; border-radius: 10px }
 .picker .search { margin: 0 4px 11px }
@@ -562,7 +558,8 @@ dialog.import { width: min(560px, 100% - 24px) }
 }
 @media (max-width: 705px) {
   .panes { grid-template-columns: minmax(0,1fr) }
-  .panes:not(.view-entry) #detail, .panes.view-entry .directory { display: none }
+  .panes:not(.view-entry):not(.first-run) #detail, .panes.view-entry .directory { display: none }
+  #services .empty-search { display: block }
   .detail-title [data-act="back"] { display: flex; margin-left: -6px }
   .directory { padding: 16px 10px 10px }
   .directory header { margin: 0 7px 12px }
@@ -571,11 +568,9 @@ dialog.import { width: min(560px, 100% - 24px) }
   .bar { gap: 7px }
   .bar button, #sync { width: 40px; height: 40px; padding: 0 }
   #sync span { display: none }
-  .brand { font-size: 23px }
-  .logo { width: 30px; height: 30px }
   .auth { padding: 23px 21px }
   dialog.glass { padding: 19px 18px 22px }
-  .setting + .setting { margin-top: 15px; padding-top: 15px }
+  .setting + .setting, .settings-grid > div + div { margin-top: 15px; padding-top: 15px }
   .directory .search { margin: 0 6px 10px }
   .field-head { gap: 7px }
   .edit-field { padding: 10px }
@@ -596,7 +591,7 @@ dialog.import { width: min(560px, 100% - 24px) }
   .sensitive { font-size: 12px; gap: 4px }
   .input-row { padding-left: 10px; gap: 0 }
   .setup.auth { padding: 17px 15px }
-  .setup-heading { margin-bottom: 14px }
+  .setup.auth h1 + form { margin-top: 14px }
   .setup .master-setup { gap: 10px }
   .setup #auth { gap: 12px }
   .input-caption { font-size: 12.5px }
@@ -608,7 +603,7 @@ dialog.import { width: min(560px, 100% - 24px) }
 @media (max-height: 450px) {
   :root { --gap: 8px }
   .bar button { width: 33px; height: 33px }
-  .brand { font-size: 21px }
+  .empty > span { display: none }
   .directory header { margin-bottom: 7px }
   .directory .search { margin-bottom: 6px }
   .detail-title { margin-bottom: 10px }

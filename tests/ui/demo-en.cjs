@@ -62,13 +62,13 @@ module.exports = function translateDemo() {
    'Закрыть':'Close',
    'Быстрая вставка':'Quick fill',
    'Проверьте, кому передаёте данные.':'Check the destination before filling.',
-   'Поставьте курсор в нужное поле, нажмите сочетание и выберите сервис.':
-     'Place the cursor in a field, press the shortcut and choose a service.',
+   'После вставки хранилище остаётся открытым. Для блокировки выберите «Заблокировать» в меню значка приложения.':
+     'The vault stays unlocked after a fill. To lock it, choose Lock from the tray or menu bar icon.',
 
    'Настройки':'Settings',
    'Защита':'Security',
-   'Автоблокировка через 5 минут бездействия. Другие приложения могут читать буфер обмена. Velin попробует очистить его через 30 секунд.':
-     'Velin locks after 5 minutes of inactivity. Other apps can read the clipboard. Velin tries to clear it after 30 seconds.',
+   'Автоблокировка через 5 минут бездействия. Буфер обмена доступен другим приложениям. Через 30 секунд приложение попробует очистить его.':
+     'The vault locks after 5 minutes of inactivity. Other apps can read the clipboard. Velin tries to clear it after 30 seconds.',
    'Синхронизация':'Sync',
    'Синхронизировать':'Sync now',
    'Используйте доверенную домашнюю сеть. Оба устройства должны быть разблокированы в Velin.':

@@ -5,12 +5,12 @@ English · [Russian](README.ru.md)
 <p align="center"><b>A local password manager built in Rust</b><br>Keep your vault on your devices. Pair them over Wi-Fi. Fill one field at a time.</p>
 
 <p align="center">
-  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.4/Velin-Setup-x64.exe"><img src="docs/windows.svg" width="31%" alt="Download the Windows x64 installer"></a>
-  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.4/Velin-Android.apk"><img src="docs/android.svg" width="31%" alt="Download the Android APK"></a>
-  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.4/Velin-macOS-universal.dmg"><img src="docs/macos.svg" width="31%" alt="Download the macOS disk image for Apple silicon and Intel"></a>
+  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.5/Velin-Setup-x64.exe"><img src="docs/windows.svg" width="31%" alt="Download the Windows x64 installer"></a>
+  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.5/Velin-Android.apk"><img src="docs/android.svg" width="31%" alt="Download the Android APK"></a>
+  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.5/Velin-macOS-universal.dmg"><img src="docs/macos.svg" width="31%" alt="Download the macOS disk image for Apple silicon and Intel"></a>
 </p>
 
-<p align="center"><a href="https://github.com/Lxg1c/Velin/releases/tag/v0.1.4">Version 0.1.4</a>　·　<a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.4/SHA256SUMS.txt">SHA-256 checksums</a>　·　<a href="docs/security.en.md">Security</a>　·　<a href="docs/build.en.md">Build from source</a></p>
+<p align="center"><a href="https://github.com/Lxg1c/Velin/releases/tag/v0.1.5">Version 0.1.5</a>　·　<a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.5/SHA256SUMS.txt">SHA-256 checksums</a>　·　<a href="docs/security.en.md">Security</a>　·　<a href="docs/build.en.md">Build from source</a></p>
 
 <p align="center"><a href="#create-your-vault">First launch</a>　·　<a href="#quick-fill">Quick fill</a>　·　<a href="#sync-over-wi-fi">Wi-Fi sync</a>　·　<a href="#import-from-a-browser">Import</a>　·　<a href="#back-up-your-vault">Backups</a></p>
 
@@ -22,9 +22,9 @@ English · [Russian](README.ru.md)
 
 | Platform | Installation |
 | --- | --- |
-| [Windows x64](https://github.com/Lxg1c/Velin/releases/download/v0.1.4/Velin-Setup-x64.exe) | Quit Velin from the system tray before updating. Run the installer and open Velin from the Start menu. Requires [WebView2](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). The installer has no publisher signature. |
-| [Android 8+](https://github.com/Lxg1c/Velin/releases/download/v0.1.4/Velin-Android.apk) | Open the APK on an ARM64 or x86-64 device with a current Android System WebView. Install updates over the existing app to preserve the local vault. [Android guide](android/README.en.md) |
-| [macOS 12+](https://github.com/Lxg1c/Velin/releases/download/v0.1.4/Velin-macOS-universal.dmg) | Drag Velin into Applications. The universal build supports Apple silicon and Intel. It has an ad hoc signature and has not been tested on a Mac. macOS may block it because it lacks Developer ID signing and notarization. |
+| [Windows x64](https://github.com/Lxg1c/Velin/releases/download/v0.1.5/Velin-Setup-x64.exe) | Quit Velin from the system tray before updating. Run the installer and open Velin from the Start menu. Requires [WebView2](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). The installer has no publisher signature. |
+| [Android 8+](https://github.com/Lxg1c/Velin/releases/download/v0.1.5/Velin-Android.apk) | Open the APK on an ARM64 or x86-64 device with a current Android System WebView. Install updates over the existing app to preserve the local vault. [Android guide](android/README.en.md) |
+| [macOS 12+](https://github.com/Lxg1c/Velin/releases/download/v0.1.5/Velin-macOS-universal.dmg) | Drag Velin into Applications. The universal build supports Apple silicon and Intel. It has an ad hoc signature and has not been tested on a Mac. macOS may block it because it lacks Developer ID signing and notarization. |
 
 Download files from [GitHub Releases](https://github.com/Lxg1c/Velin/releases) and compare the SHA-256 digest of each download with the checksums for that version.
 
@@ -44,7 +44,9 @@ Download files from [GitHub Releases](https://github.com/Lxg1c/Velin/releases) a
 
 ## Save several accounts for one service
 
-Select **+** beside **Services**. Give each account a label, such as **Personal** or **Work**, so you can find the right Steam login by typing either its service name or its label.
+Select **Add service** to save your first account. The list and search box appear once you save it. Use **+** beside **Services** for more accounts. Labels like **Personal** and **Work** help you find the right Steam login.
+
+On desktop, the main window starts at 920 × 720 when space allows. Velin remembers its size and maximized state on this device. Unlock and Quick fill use their own compact windows.
 
 ![Two Steam accounts with independent labels and custom fields](docs/vault-en.png)
 
@@ -59,6 +61,8 @@ Select **+** beside **Services**. Give each account a label, such as **Personal*
 3. Search for a service. Use the arrow keys and <kbd>Enter</kbd> to choose an account and then a field. Press <kbd>Esc</kbd> to cancel.
 
 ![Searching for Steam and filling its password field](docs/quick-en.gif)
+
+**Filling both email and password?** Fill the email, focus the password field, then press the shortcut again. The vault stays unlocked after a successful fill and locks after five minutes of inactivity. Anyone using your unlocked desktop during that time can access it. Choose **Lock** from the tray or menu bar before stepping away.
 
 Change the shortcut under **Settings → Quick fill**. On macOS, grant Accessibility access. Velin types the selected value and leaves submission to you. It may cancel if focus changes. It cannot verify the website's domain or the exact field inside a browser tab.
 

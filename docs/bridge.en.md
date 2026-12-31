@@ -1,4 +1,4 @@
-# Velin 0.1.4 native bridge
+# Velin 0.1.5 native bridge
 
 The bundled page sends a JSON string through `window.ipc.postMessage` on desktop or `window.Velin.postMessage` on Android. Each request carries a numeric `id`, a command name in `cmd` and any arguments at the top level. Native code calls `window.receive` with an object containing the same `id`, an `ok` flag and either `data` or `error`. Mode changes and automatic locking arrive separately as events with `event` set to `quick`, `normal` or `locked`.
 
@@ -6,7 +6,9 @@ Never log request or response bodies. Editor input, CSV imports and individual f
 
 ## Session
 
-A worker owns one `velin_core::Engine` for the app's private data directory. Hiding the desktop window locks the vault. The native shell calls `expire()` every two seconds to check the five-minute idle timeout and process pending LAN requests. Sync does not reset the idle timer.
+A worker owns one `velin_core::Engine` for the app's private data directory. Closing or minimizing the window, dismissing the picker and choosing Lock end the session. A successful desktop fill hides the picker and sends the `filled` event. The page clears its contents, the shell discards the destination and pending replies, and the native session remains unlocked. The next shortcut captures a new destination. The native shell calls `expire()` every two seconds to check the five-minute idle timeout and process pending LAN requests. Sync does not reset the idle timer.
+
+Desktop stores the main window's logical width, height and maximized state in `window.json` next to `hotkey.txt`. Compact windows keep separate dimensions. Missing or invalid settings fall back to 920 × 720, bounded by the current display's work area.
 
 | Command | Arguments and result |
 | --- | --- |
@@ -20,7 +22,7 @@ A worker owns one `velin_core::Engine` for the app's private data directory. Hid
 
 ## First-run password guidance
 
-In 0.1.4 the user chooses and confirms a master password. The interface checks the confirmation locally and sends only `master` with `create`. The suggestion to use at least 15 characters and avoid repetitions and common sequences is advisory. The core accepts a nonblank master password of up to 4,096 UTF-8 bytes. The entry editor still has its own `generate` command.
+In 0.1.5 the user chooses and confirms a master password. The interface checks the confirmation locally and sends only `master` with `create`. The suggestion to use at least 15 characters and avoid repetitions and common sequences is advisory. The core accepts a nonblank master password of up to 4,096 UTF-8 bytes. The entry editor still has its own `generate` command.
 
 For `passwordGuide`, send exactly three keys in the order shown. Use the interface's `request` helper to get the compact JSON format expected on Android. The only valid `guide` values are the lowercase strings `owasp` and `itu`.
 

@@ -297,14 +297,14 @@ async function recordMaster(create) {
  await stage.close();
  // Fit both Settings and the vault itself instead of cropping the desktop
  // to the middle of the window after pairing completes.
- const pairHeight=en?778:686;
- if(en)await home.setViewportSize({width:542,height:pairHeight});
+ const pairHeight=814;
+ await home.setViewportSize({width:542,height:pairHeight});
  const sync=await layout(980,pairHeight+36,`<img id="host" class="panel" style="left:19px;top:17px;width:542px"><img id="phone" class="panel" style="right:23px;top:17px;width:360px;border-radius:32px">`);
  const phone=await app('android-new',360,pairHeight);
  const pairing=film(sync,'pair');
  const snap=async ms=>{
    await delay(340);
-   await setImage(sync,'#host',await screenshot(home,en?{}:{clip:{x:219,y:2,width:542,height:686}}));
+   await setImage(sync,'#host',await screenshot(home));
    await setImage(sync,'#phone',await screenshot(phone));
    await pairing.frame(ms);
  };
@@ -317,10 +317,8 @@ async function recordMaster(create) {
  }
  await phone.click('#auth button[type=submit]');
  await home.keyboard.press('Escape');
- if(en){
-   await phone.mouse.move(0,0);
-   await home.locator('.service').first().click();
- }
+ await phone.mouse.move(0,0);
+ await home.locator('.service').first().click();
  await snap(1900);
  pairing.finish();
  await Promise.all([home.close(),phone.close(),sync.close()]);
