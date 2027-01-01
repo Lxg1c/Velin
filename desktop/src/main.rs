@@ -16,6 +16,7 @@ mod platform;
 #[path = "macos.rs"]
 mod platform;
 mod shortcut;
+mod updates;
 
 use bridge::{Reply, Request, Worker, notify, response, send};
 use global_hotkey::{GlobalHotKeyEvent, HotKeyState};
@@ -51,6 +52,7 @@ type Failure = Box<dyn std::error::Error>;
 enum Message {
     Request(Zeroizing<String>),
     Reply(u64, Reply),
+    Update(u64, u64, Result<updates::ResultData, String>),
     Expired,
     Shortcut(u32),
     Open,
@@ -93,7 +95,7 @@ struct App {
 }
 
 impl App {
-    fn show(&mut self, quick: bool) {
+    fn show(&mut self, quick: bool, restoring: bool) {
         // A delayed field response must never target a newly opened picker.
         self.worker.invalidate();
         let target = quick.then(platform::Target::capture).flatten();
@@ -109,7 +111,22 @@ impl App {
         self.window.set_visible(true);
         self.window.set_focus();
         let _ = self.view.focus();
-        notify(&self.view, if compact { "quick" } else { "normal" });
+        // A minimized window rejects deviceStatus. Wait for the restore event
+        // so the WebView can request the actual login methods exactly once.
+        if !restoring {
+            self.notify_open();
+        }
+    }
+
+    fn notify_open(&self) {
+        notify(
+            &self.view,
+            if self.target.is_some() {
+                "quick"
+            } else {
+                "normal"
+            },
+        );
     }
 
     fn hide(&mut self) {
@@ -158,6 +175,17 @@ impl App {
         }
         match command {
             "platform" => self.answer(id, Ok(self.shortcut.platform(compact))),
+            "updateStatus" | "checkUpdate" | "setAutoUpdate" | "installUpdate" => {
+                if let Err(message) = self.worker.updates.submit(
+                    self.worker.generation(),
+                    id,
+                    &request.0,
+                    self.unlocked && !compact,
+                    platform::active(&self.window),
+                ) {
+                    self.answer(id, Err(message));
+                }
+            }
             "passwordGuide" => self.answer(
                 id,
                 bridge::password_guide(&request.0, |url| platform::open_guide(&self.window, url)),
@@ -225,6 +253,41 @@ impl App {
         {
             self.clipboard = None;
         }
+    }
+
+    fn shutdown(&mut self, flow: &mut ControlFlow) {
+        self.layout.save_main(&self.window);
+        self.worker.lock();
+        self.clear_clipboard(true);
+        *flow = ControlFlow::Exit;
+    }
+
+    fn update_result(
+        &mut self,
+        id: u64,
+        result: Result<updates::ResultData, String>,
+        flow: &mut ControlFlow,
+    ) {
+        let response = match result {
+            Ok(updates::ResultData::Status(status)) => Ok(status),
+            Err(error) => Err(error),
+            Ok(updates::ResultData::Ready(installer)) => {
+                if !self.unlocked
+                    || self.target.is_some()
+                    || !self.window.is_visible()
+                    || self.window.is_minimized()
+                    || !platform::active(&self.window)
+                    || SESSION_ENDED.load(Ordering::Acquire)
+                {
+                    return self.answer(id, Err(updates::INACTIVE.into()));
+                }
+                match installer.launch() {
+                    Ok(()) => return self.shutdown(flow),
+                    Err(error) => Err(error),
+                }
+            }
+        };
+        self.answer(id, response);
     }
 
     fn receive(&mut self, reply: Reply) {
@@ -356,6 +419,11 @@ fn run() -> Result<(), Failure> {
             notify(&app.view, "locked");
         } else if !now_minimized && minimized && !app.unlocked {
             app.layout.locked(&app.window);
+            let opening = matches!(&event, Event::UserEvent(Message::Open) | Event::Reopen { .. })
+                || matches!(&event, Event::UserEvent(Message::Shortcut(id)) if app.shortcut.matches(*id));
+            if app.window.is_visible() && !opening {
+                app.notify_open();
+            }
         }
         minimized = now_minimized;
         *flow = ControlFlow::WaitUntil(tick);
@@ -366,7 +434,13 @@ fn run() -> Result<(), Failure> {
             {
                 app.receive(reply)
             }
+            Event::UserEvent(Message::Update(generation, id, result))
+                if generation == app.worker.generation() =>
+            {
+                app.update_result(id, result, flow)
+            }
             Event::UserEvent(Message::Expired) => {
+                app.worker.invalidate();
                 app.unlocked = false;
                 app.layout.locked(&app.window);
                 notify(&app.view, "locked");
@@ -375,10 +449,10 @@ fn run() -> Result<(), Failure> {
                 if app.target.is_some() && platform::active(&app.window) {
                     app.hide();
                 } else {
-                    app.show(true);
+                    app.show(true, minimized);
                 }
             }
-            Event::UserEvent(Message::Open) | Event::Reopen { .. } => app.show(false),
+            Event::UserEvent(Message::Open) | Event::Reopen { .. } => app.show(false, minimized),
             Event::UserEvent(Message::Lock) => {
                 app.clear_clipboard(true);
                 app.hide();
@@ -388,10 +462,7 @@ fn run() -> Result<(), Failure> {
                 ..
             } => app.hide(),
             Event::UserEvent(Message::Exit) | Event::LoopDestroyed => {
-                app.layout.save_main(&app.window);
-                app.worker.lock();
-                app.clear_clipboard(true);
-                *flow = ControlFlow::Exit;
+                app.shutdown(flow);
             }
             _ => {}
         }

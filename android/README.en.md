@@ -2,7 +2,7 @@
 
 [Velin overview](../README.md) · [Security](../docs/security.en.md) · [Build guide](../docs/build.en.md) · [Russian guide](README.md)
 
-This guide covers Velin 0.1.10. The app interface is in Russian. Button and menu names below are English translations.
+This guide covers Velin 0.1.11. The app interface is in Russian. Button and menu names below are English translations.
 
 ## Install or update
 
@@ -13,6 +13,8 @@ You need Android 8.0 or later on an ARM64 or x86-64 device with an up-to-date An
 3. Open the APK. If Android asks for permission to install apps from this source, you can turn that permission off again after installation.
 
 **To update, install the new APK over the existing app.** Android requires the same signing key. If the update fails, check the source and version of the APK before doing anything else. Uninstalling Velin erases the local vault. Android backups exclude its private storage. Before uninstalling, verify that you can open your records on another device.
+
+From 0.1.11, open **Settings → Updates** to check manually or turn automatic downloads off. Tap **Install** when a verified update is ready. If Android asks for permission, allow installation from Velin only if you trust the source. Return to Velin, unlock again and tap **Install**. Confirm in the system installer. You can revoke this permission in Android settings afterward.
 
 ## Create your first vault
 
@@ -51,7 +53,7 @@ The suggestion has no account details. Velin sends the selected value through An
 
 ## Unlock with Android
 
-On Android 11 or later with a screen lock, Velin offers quick unlock after you create, connect or open a vault with your master password. Tap **Enable** and confirm in the Android dialog. The next time you open the vault, tap **Fingerprint or screen lock**. You can still use your master password.
+On Android 11 or later with a screen lock, Velin offers quick unlock after you create, connect or open a vault with your master password. Tap **Enable** and confirm in the Android dialog. The next time you open the vault, Android asks automatically. If you cancel, tap **Fingerprint or screen lock** to retry or use your master password.
 
 **Later** postpones the offer until the next master password sign-in. Check **Don’t ask again** and tap **Close** to hide it on this phone. Disabling quick unlock also hides the offer. This preference stays on the phone across app updates. You can enable the feature anytime in **Settings → Fingerprint or screen lock → Enable quick unlock**.
 
@@ -90,6 +92,6 @@ For a signed release, supply the signing variables through a secrets manager and
 | `VELIN_STORE_PASSWORD` | Keystore password |
 | `VELIN_KEY_ALIAS` | Signing key alias |
 | `VELIN_KEY_PASSWORD` | Signing key password |
-| `VELIN_VERSION_CODE` | Optional integer override. Version 0.1.10 defaults to 11. Increase it for each update. |
+| `VELIN_VERSION_CODE` | Optional integer override. Version 0.1.11 defaults to 12. Increase it for each update. |
 
 The signed APK is at `android/build/outputs/apk/release/android-release.apk`. Back up your signing key for future updates and keep the keystore and passwords outside the repository. An APK signed with your own key cannot update an official Velin installation.

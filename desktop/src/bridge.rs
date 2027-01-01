@@ -293,6 +293,7 @@ enum Job {
 pub struct Worker {
     queue: mpsc::Sender<Job>,
     generation: Arc<AtomicU64>,
+    pub updates: crate::updates::Updater,
 }
 
 impl Worker {
@@ -302,6 +303,7 @@ impl Worker {
         let worker = Self {
             queue,
             generation: current.clone(),
+            updates: crate::updates::Updater::spawn(dir.clone(), current.clone(), proxy.clone()),
         };
         std::thread::spawn(move || {
             let mut engine = Engine::new(dir.clone());

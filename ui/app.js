@@ -190,6 +190,9 @@ let cursor = 0;
 let noticeTimer;
 let touched = 0;
 let deviceLogin = { available: false, enabled: false };
+let updates = null;
+let updateBusy = false;
+let updateError = '';
 let autofill = {};
 let phoneTimer;
 let phoneView = null;
@@ -217,7 +220,7 @@ function request(cmd, args = {}) {
 window.receive = message => {
   if (message.event) {
     if (message.event === 'filled') return clearSession();
-    if (['quick', 'normal', 'locked'].includes(message.event)) start();
+    if (['quick', 'normal', 'locked'].includes(message.event)) start(message.event !== 'locked');
     return;
   }
   const task = pending.get(message.id);
@@ -231,6 +234,7 @@ function clearSession() {
   stopPhone();
   sizeObserver?.disconnect();
   session++;
+  updateBusy = false;
   pending.forEach(task => task.reject(cancelled));
   pending.clear();
   vault = { exists: vault.exists, unlocked: false, entries: [], sync: null };
@@ -246,7 +250,7 @@ function clearSession() {
   notice.className = '';
 }
 
-async function start() {
+async function start(offerUnlock = false) {
   clearSession();
   try {
     const [platform, state, login] = await Promise.all([
@@ -268,12 +272,31 @@ async function start() {
     render();
     if (device.hotkeyError && !device.quick) alertUser('Сочетание занято. Выберите другое в настройках.', true);
     if (vault.unlocked) autoSync();
+    else if (offerUnlock) promptDeviceOnce();
+    if (offerUnlock && !device.quick) refreshUpdates();
   } catch (error) {
     if (error !== cancelled) {
       app.innerHTML = `<section class="glass auth"><p>${escapeText(error)}</p>
         <button class="primary" data-act="retry">Повторить</button></section>`;
     }
   }
+}
+
+// Only an explicit opening of the app can start a system prompt. In particular,
+// returning from the system dialog, re-rendering and locking are not openings.
+function promptDeviceOnce() {
+  const button = $('#auth [data-act=unlockDevice]');
+  if (!button || !deviceLogin.available || deviceLogin.autoUnlock === false) return;
+  const opened = performance.now();
+  function whenVisible() {
+    if (!button.isConnected || button.disabled || $('#master')?.value || performance.now() - opened > 2500) return;
+    if (document.hidden || (device.os !== 'android' && !document.hasFocus())) {
+      setTimeout(whenVisible, 100);
+      return;
+    }
+    deviceAction(button).catch(handleError);
+  }
+  requestAnimationFrame(whenVisible);
 }
 
 function handleError(error, inline = true) {
@@ -561,6 +584,9 @@ function auth(join = '') {
   const lan = join === 'joinLan';
   const android = device.os === 'android';
   const quickUnlock = vault.exists && deviceLogin.enabled;
+  const token = vault.exists && !android && deviceLogin.tokenEnabled;
+  const phone = vault.exists && !android && vault.phone;
+  const preferred = quickUnlock ? 'unlockDevice' : token ? 'unlockToken' : phone ? 'beginPhone' : '';
   const title = creating ? 'Создайте хранилище' : lan ? 'Подключение по Wi-Fi' : join ? 'Подключить WebDAV' : 'Хранилище закрыто';
   app.innerHTML = `<section class="auth${creating ? ' setup' : ''}">
     ${device.quick ? tool('hide', 'close', 'Закрыть') : ''}
@@ -568,14 +594,15 @@ function auth(join = '') {
     ${join ? `<p>${lan ? lanHelp : 'Укажите адрес существующего файла и введите его мастер-пароль.'}</p>` : ''}
     <form id="auth" autocomplete="off">
       ${quickUnlock ? `<button class="primary" type="button" data-act="unlockDevice">${icon('shield')} ${deviceName()}</button>` : ''}
+      ${token ? `<button class="${preferred === 'unlockToken' ? 'primary' : 'soft'}" type="button" data-act="unlockToken">${icon('key')} Войти с YubiKey</button>` : ''}
+      ${phone ? `<button class="${preferred === 'beginPhone' ? 'primary' : 'soft'}" type="button" data-act="beginPhone">${icon('qr')} Войти с телефона</button>` : ''}
       ${lan && android ? `<button class="soft" type="button" data-act="scanQr">${icon('qr')} Сканировать QR-код</button>` : ''}
       ${lan ? lanInputs() : join ? cloudInputs() : ''}
       ${creating ? masterSetup() : secretInput('master', 'Мастер-пароль', 'off')}
       ${errorArea}
-      <button class="${quickUnlock ? 'soft' : 'primary'}" type="submit">${icon(creating ? 'vault' : join ? 'sync' : 'lock')} ${creating ? 'Создать хранилище' : join ? 'Подключить' : 'Открыть'}</button>
-      ${vault.exists && !android && deviceLogin.tokenEnabled ? `<button class="soft" type="button" data-act="unlockToken">${icon('key')} Войти с YubiKey</button>` : ''}
+      <button class="${preferred ? 'soft' : 'primary'}" type="submit">${icon(creating ? 'vault' : join ? 'sync' : 'lock')} ${creating ? 'Создать хранилище' : join ? 'Подключить' : 'Открыть'}</button>
     </form>
-    ${vault.exists ? !android && vault.phone ? `<button class="soft join" data-act="beginPhone">${icon('qr')} Войти с телефона</button>` : ''
+    ${vault.exists ? ''
       : join ? `<button class="link" data-act="create">${icon('back')} Создать новое</button>` :
       `<div class="open-existing" role="group" aria-labelledby="existing-title">
         <div id="existing-title">Уже есть хранилище?</div>
@@ -586,7 +613,7 @@ function auth(join = '') {
   const form = $('#auth');
   const input = $('#master');
   if (creating) setupPasswordFields(form, input);
-  focusInput(quickUnlock ? '[data-act=unlockDevice]' : lan ? '#address' : join ? '#url' : '#master');
+  focusInput(preferred ? '[data-act=' + preferred + ']' : lan ? '#address' : join ? '#url' : '#master');
   resizeWindow('auth');
   form.onsubmit = event => {
     event.preventDefault();
@@ -705,6 +732,7 @@ function home() {
   app.innerHTML = `<div id="home">
     <header class="bar">
       <button id="sync" data-act="sync"></button>
+      <button id="update-ready" data-act="updates" hidden>Обновить</button>
       ${tool('settings','settings','Настройки')}
       ${tool('lock','lock','Заблокировать')}
     </header>
@@ -718,6 +746,7 @@ function home() {
     </div>
   </div>`;
   paintSync();
+  paintUpdates();
   $('#search').oninput = () => updateHome();
   updateHome();
 }
@@ -1024,6 +1053,72 @@ async function autoSync(manual = false) {
 
 const idleOptions = [[1,'1 минута'],[5,'5 минут'],[15,'15 минут'],[30,'30 минут'],[60,'1 час'],[240,'4 часа'],[480,'8 часов']];
 
+async function refreshUpdates(cmd = 'updateStatus', args = {}) {
+  if (updateBusy) return;
+  const active = session;
+  updateBusy = cmd;
+  updateError = '';
+  paintUpdates();
+  try {
+    const result = await request(cmd, args);
+    if (active === session) updates = result;
+  } catch (error) {
+    if (error !== cancelled && active === session) updateError = String(error);
+  } finally {
+    if (active === session) {
+      updateBusy = false;
+      paintUpdates();
+    }
+  }
+}
+
+function paintUpdates() {
+  const badge = $('#update-ready');
+  if (badge) badge.hidden = !updates?.ready;
+  const panel = $('#updates');
+  if (!panel) return;
+  const ready = updates?.ready;
+  const auto = $('#auto-update', panel);
+  if (updateBusy !== 'setAutoUpdate') auto.checked = !!updates?.automatic;
+  auto.disabled = updateBusy || !updates;
+  $('#installed-version',panel).textContent = updates?.version ? 'Текущая версия ' + updates.version : '';
+  $('#update-message',panel).textContent = updateBusy === 'setAutoUpdate' ? 'Сохраняем настройку…' :
+    updateBusy ? 'Проверяем обновления…' :
+    ready ? 'Версия ' + ready + ' готова к установке' :
+    updates?.failed ? 'Не удалось проверить обновления.' :
+    updates?.checked ? 'Последняя проверка ' + new Date(updates.checked * 1000).toLocaleString('ru', {
+      day:'numeric', month:'long', hour:'2-digit', minute:'2-digit'
+    }) : 'Обновления ещё не проверялись.';
+  $('.error',panel).textContent = updateError;
+  const install = $('[data-act=installUpdate]', panel);
+  install.hidden = !ready;
+  install.disabled = updateBusy;
+  $('[data-act=checkUpdate]',panel).disabled = updateBusy;
+  $('#update-hint',panel).hidden = !ready;
+}
+
+function updateSettings() {
+  const mac = device.os === 'macos';
+  const android = device.os === 'android';
+  modal('Обновления', `
+    <div id="updates">
+      <p id="installed-version"></p>
+      <label><input id="auto-update" type="checkbox">Автообновление</label>
+      <p>Проверять GitHub каждые 12 часов при работе приложения и скачивать подписанные обновления. Установка только с вашего согласия.</p>
+      <div id="update-message" role="status"></div>
+      <p id="update-hint" hidden>${android ? 'Подтвердите установку в Android. Если система запросит разрешение, вернитесь сюда после его выдачи и нажмите «Установить» ещё раз.' :
+        mac ? 'Приложение закроется. Перетащите Velin из образа в «Программы» и подтвердите замену.' :
+        'Приложение закроется и запустится снова после установки.'}</p>
+      ${errorArea}
+      <button class="primary" data-act="installUpdate" hidden>${android ? 'Установить' : mac ? 'Открыть DMG и выйти' : 'Установить и перезапустить'}</button>
+      <button class="soft" data-act="checkUpdate">Проверить обновления</button>
+      <button class="link" data-act="settings">Назад</button>
+    </div>`);
+  $('#auto-update').onchange = event => refreshUpdates('setAutoUpdate', {enabled:event.target.checked});
+  paintUpdates();
+  if (!updates && !updateBusy) refreshUpdates();
+}
+
 function settings() {
   const android = device.os === 'android';
   const protection = `<div class="setting protection">
@@ -1053,6 +1148,8 @@ function settings() {
         </div>`}
     </div>
     ${errorArea}`, android ? '' : 'settings');
+  $('#modal-title').insertAdjacentHTML('afterend',
+    '<button class="link update-link" data-act="updates">Обновления</button>');
   $('#idle').onchange = async event => {
     const field = event.target;
     const minutes = Number(field.value);
@@ -1661,6 +1758,12 @@ async function act(button) {
       updateHome();
       return focusInput('#search');
     case 'retry': return start();
+    case 'updates': return updateSettings();
+    case 'checkUpdate': return refreshUpdates('checkUpdate');
+    case 'installUpdate': {
+      if (!updates?.ready || updateBusy || !vault.unlocked) return;
+      return submit(dialog, () => request('installUpdate', {version: updates.ready}));
+    }
     case 'join': return auth('join');
     case 'joinLan': return auth('joinLan');
     case 'scanQr': return scanQr(button);
@@ -1831,5 +1934,8 @@ function activity(event) {
 ['pointerdown', 'keydown', 'wheel'].forEach(name => document.addEventListener(name, activity, {passive: true}));
 setInterval(() => { if (vault.sync?.mode === 'host') autoSync(); }, 5000);
 setInterval(() => { if (vault.sync?.mode !== 'host') autoSync(); }, 60000);
-start();
+setInterval(() => {
+  if (!document.hidden && vault.unlocked && !device.quick && updates?.automatic) refreshUpdates();
+}, 30 * 60 * 1000);
+start(true);
 

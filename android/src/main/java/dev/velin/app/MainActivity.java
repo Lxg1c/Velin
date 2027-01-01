@@ -60,6 +60,7 @@ public final class MainActivity extends Activity {
     static { System.loadLibrary("velin_mobile"); }
 
     private static native String nativeRequest(String directory, String request);
+    private static native String nativeUpdate(String directory, String request);
     private static native void nativeLock();
     private static native boolean nativeExpire();
     private static native byte[] nativeDeviceMaterial();
@@ -69,6 +70,7 @@ public final class MainActivity extends Activity {
     private static final String ORIGIN = "https://appassets.androidplatform.net";
     private static final String HOME = ORIGIN + "/index.html";
     private static final ExecutorService WORK = Executors.newSingleThreadExecutor();
+    private static final ExecutorService UPDATES = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private FrameLayout root;
     private WebView web;
@@ -80,16 +82,17 @@ public final class MainActivity extends Activity {
     private boolean waitingForPermission;
     private volatile boolean resumed;
     private volatile DeviceJob current;
+    private boolean allowAutoUnlock;
+    private boolean interruptedPrompt;
+    private UpdateInstaller.Pending install;
+    private long installRequest;
     private long gestureUntil;
     private boolean scanningApproval;
     private ValueCallback<Uri[]> chooser;
     private DocumentKind selectedKind;
     private long pickerDeadline;
     private final Runnable pickerTimeout = () -> {
-        if (chooser != null) {
-            closeVault();
-            if (resumed) showVault();
-        }
+        if (chooser != null) restart();
     };
     private final BroadcastReceiver screen = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -99,6 +102,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        interruptedPrompt = state != null;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         if (Build.VERSION.SDK_INT >= 31) getWindow().setHideOverlayWindows(true);
         root = new FrameLayout(this);
@@ -124,7 +128,11 @@ public final class MainActivity extends Activity {
         super.onResume();
         resumed = true;
         if (chooser != null && SystemClock.elapsedRealtime() >= pickerDeadline) closeVault();
-        if (web == null) showVault();
+        if (web == null) {
+            allowAutoUnlock = !interruptedPrompt;
+            showVault();
+        }
+        interruptedPrompt = false;
         if (scanId != 0 && !waitingForPermission && scanner == null) openCamera();
         if (web != null && chooser == null) web.setVisibility(View.VISIBLE);
         advancePrompt();
@@ -162,6 +170,7 @@ public final class MainActivity extends Activity {
         // A system authentication dialog may briefly pause the activity.
         // No key operation is allowed until it is foreground and focused again.
         DeviceJob job = current;
+        interruptedPrompt = job != null && job.prompting;
         if (waitingForPermission || (job != null && job.prompting)) {
             if (web != null) web.setVisibility(View.INVISIBLE);
         } else if (chooser == null) closeVault();
@@ -186,6 +195,7 @@ public final class MainActivity extends Activity {
         WebMessagePort previous = port;
         port = null; // Reject pending work and replies from a previous interaction.
         cancelDevice();
+        cancelInstall();
         WORK.execute(MainActivity::nativeLock);
         if (scanner != null) scanner.close();
         scanner = null;
@@ -286,6 +296,8 @@ public final class MainActivity extends Activity {
 
     private void restart() {
         closeVault();
+        // An idle lock, timeout or internal restart is not a new user launch.
+        allowAutoUnlock = false;
         if (resumed) showVault();
     }
 
@@ -312,6 +324,10 @@ public final class MainActivity extends Activity {
             try {
                 if (packet == null) throw new JSONException("No response");
                 JSONObject envelope = new JSONObject(packet);
+                if (envelope.has("update")) {
+                    updateAction(sender, envelope.getJSONObject("update"));
+                    return;
+                }
                 if (envelope.has("device")) {
                     deviceAction(sender, envelope.getLong("id"), envelope.getString("device"),
                             envelope.optString("linked", ""));
@@ -324,6 +340,9 @@ public final class MainActivity extends Activity {
                 }
                 JSONObject response = envelope.getJSONObject("response");
                 JSONObject state = response.optJSONObject("data");
+                if (installRequest != 0 && state != null && state.has("unlocked") && !state.optBoolean("unlocked")) {
+                    cancelInstall();
+                }
                 if (current != null && state != null && state.has("unlocked") && !state.optBoolean("unlocked")) {
                     restart();
                     return;
@@ -356,6 +375,102 @@ public final class MainActivity extends Activity {
             gestureUntil = SystemClock.elapsedRealtime() + 1500;
         }
         return super.dispatchKeyEvent(event);
+    }
+
+    private static final String UPDATE_ERROR = "Не удалось подготовить обновление Android.";
+
+    private boolean readyToInstall() {
+        return resumed && hasWindowFocus() && screenUnlocked() && current == null
+                && scanId == 0 && chooser == null;
+    }
+
+    private void updateAction(WebMessagePort sender, JSONObject command) throws JSONException {
+        long id = command.getLong("id");
+        boolean installing = "installUpdate".equals(command.getString("cmd"));
+        if (installing) {
+            if (installRequest != 0 || !readyToInstall() || gestureUntil <= SystemClock.elapsedRealtime()) {
+                reply(sender, id, null, UPDATE_ERROR);
+                return;
+            }
+            installRequest = id;
+            gestureUntil = 0;
+            main.postDelayed(() -> {
+                if (port == sender && installRequest == id) updateFailure(sender, id, UPDATE_ERROR);
+            }, 45_000);
+        }
+        // Never block the vault executor, including its lock and expiration work.
+        // A background check can finish caching an update after the UI closes.
+        UPDATES.execute(() -> {
+            try {
+                if (installing && sender != port) return;
+                JSONObject result = new JSONObject(nativeUpdate(directory, command.toString()));
+                if (result.has("error")) {
+                    String message = result.getString("error");
+                    main.post(() -> updateFailure(sender, id, message));
+                } else if (installing) {
+                    UpdateInstaller.Pending pending = UpdateInstaller.stage(this,
+                            result.getString("apk"), command.getString("version"));
+                    main.post(() -> beginInstall(sender, id, pending));
+                } else {
+                    JSONObject data = result.getJSONObject("data");
+                    main.post(() -> reply(sender, id, data, null));
+                }
+            } catch (IOException | PackageManager.NameNotFoundException | JSONException | RuntimeException error) {
+                main.post(() -> updateFailure(sender, id, UPDATE_ERROR));
+            }
+        });
+    }
+
+    private void cancelInstall() {
+        installRequest = 0;
+        if (install != null) install.cancel();
+        install = null;
+    }
+
+    private void updateFailure(WebMessagePort sender, long id, String error) {
+        if (sender != port) return;
+        if (installRequest == id) cancelInstall();
+        reply(sender, id, null, error);
+    }
+
+    private void beginInstall(WebMessagePort sender, long id, UpdateInstaller.Pending pending) {
+        if (sender != port || installRequest != id) {
+            if (pending != null) pending.cancel();
+            return;
+        }
+        install = pending;
+        if (!readyToInstall()) {
+            updateFailure(sender, id, CANCELLED);
+            return;
+        }
+        try {
+            if (pending == null) {
+                // Leaving for Settings locks the vault. On return a fresh tap is
+                // required, so denial never triggers another permission request.
+                installRequest = 0;
+                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.fromParts("package", getPackageName(), null)));
+                Toast.makeText(this, "Разрешите установку из Velin, вернитесь и снова нажмите «Установить».",
+                        Toast.LENGTH_LONG).show();
+                reply(sender, id, null, null);
+                return;
+            }
+            pending.commit(this, confirm -> {
+                if (sender != port || installRequest != id) return;
+                if (confirm != null && readyToInstall()) {
+                    try {
+                        startActivity(confirm);
+                        install = null;
+                        installRequest = 0;
+                        reply(sender, id, null, null);
+                        return;
+                    } catch (RuntimeException unavailable) { /* Report and clean up below. */ }
+                }
+                updateFailure(sender, id, UPDATE_ERROR);
+            });
+        } catch (IOException | RuntimeException unavailable) {
+            updateFailure(sender, id, UPDATE_ERROR);
+        }
     }
 
     private void autofillAction(WebMessagePort sender, AutofillCommand command) {
@@ -510,6 +625,7 @@ public final class MainActivity extends Activity {
         boolean prompting;
         boolean authorized;
         boolean finishing;
+        boolean waitingForFocus;
 
         DeviceJob(WebMessagePort sender, long id, String action, String linked) {
             this.sender = sender;
@@ -526,6 +642,7 @@ public final class MainActivity extends Activity {
     private void deviceAction(WebMessagePort sender, long id, String action, String linked) {
         // Status is read-only. The WebView can request it before focus returns.
         if ("deviceStatus".equals(action)) {
+            boolean automatic = allowAutoUnlock;
             WORK.execute(() -> {
                 JSONObject data = new JSONObject();
                 boolean available = false, enabled = false;
@@ -539,6 +656,7 @@ public final class MainActivity extends Activity {
                 }
                 try {
                     data.put("available", available).put("enabled", enabled)
+                            .put("autoUnlock", automatic)
                             .put("offerDismissed", DeviceOffer.dismissed(this));
                     main.post(() -> reply(sender, id, data, null));
                 } catch (JSONException ignored) {
@@ -547,7 +665,8 @@ public final class MainActivity extends Activity {
             });
             return;
         }
-        if (Build.VERSION.SDK_INT < 30 || current != null || !resumed || !hasWindowFocus()
+        boolean waitForFocus = "unlockDevice".equals(action) && !hasWindowFocus();
+        if (Build.VERSION.SDK_INT < 30 || current != null || !resumed || (!hasWindowFocus() && !waitForFocus)
                 || chooser != null || scanId != 0 || !screenUnlocked()) {
             reply(sender, id, null, DEVICE_ERROR);
             return;
@@ -555,6 +674,15 @@ public final class MainActivity extends Activity {
         DeviceJob job = new DeviceJob(sender, id, action, linked);
         current = job;
         main.postDelayed(deviceTimeout, 120_000);
+        if (waitForFocus) {
+            // Startup IPC can win the race with the first focus notification.
+            // Do not touch the key until this window actually has focus.
+            job.waitingForFocus = true;
+            main.postDelayed(() -> {
+                if (current == job && job.waitingForFocus) finishDevice(job, null, CANCELLED);
+            }, 3000);
+            return;
+        }
         if ("approveDesktop".equals(action) || "disableDevice".equals(action)
                 || "dismissDeviceOffer".equals(action)) {
             WORK.execute(() -> {
@@ -611,7 +739,13 @@ public final class MainActivity extends Activity {
     // consume the exact authorized Cipher on this same foreground activity.
     private void advancePrompt() {
         DeviceJob job = current;
-        if (job == null || job.key == null || job.finishing || !live(job) || !hasWindowFocus()) return;
+        if (job == null || job.finishing || !live(job) || !hasWindowFocus()) return;
+        if (job.waitingForFocus) {
+            job.waitingForFocus = false;
+            preparePrompt(job);
+            return;
+        }
+        if (job.key == null) return;
         if (!job.prompting) {
             job.prompting = true;
             try {

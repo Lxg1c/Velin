@@ -20,7 +20,10 @@
   };
   // Test values only. Keep counters but never retain a submitted passphrase.
   const authMock = window.authMock = {creates:0, resizes:[], guides:[], enrollments:0, dismissals:0};
-  let enabled = false;
+  let enabled = location.hash.includes('enrolled');
+  authMock.prompts = 0;
+  authMock.fail = location.hash.includes('cancel-auth') ? 'unlockDevice' : null;
+  const updates = {version:'0.1.11',automatic:true,checked:1700000000,ready:null};
   let offerDismissed = false;
   let tokenEnabled = false;
   let idleMinutes = 5;
@@ -33,6 +36,7 @@
   window.ipc = {postMessage(raw) {
     const message = JSON.parse(raw);
     const {id,cmd,entry,index,fields,name,account,avatar,hotkey,login,url,indices,master,mode,height} = message;
+    if(cmd==='unlockDevice') authMock.prompts++;
     if (cmd === authMock.fail) {
       setTimeout(()=>window.receive({id,ok:false,error:'Test cancellation'}),25);
       return;
@@ -46,7 +50,17 @@
           authMock.guides.push(message.guide);
           return null;
         case 'resize': authMock.resizes.push({mode,height});return null;
-        case 'deviceStatus': return {available:!location.hash.includes('unavailable'),enabled,offerDismissed,tokenAvailable:true,tokenEnabled,persistent:platform.os!=='macos'};
+        case 'deviceStatus': return {available:!location.hash.includes('unavailable'),enabled,offerDismissed,
+          autoUnlock:!location.hash.includes('manual'),tokenAvailable:true,tokenEnabled,persistent:platform.os!=='macos'};
+        case 'updateStatus': authMock.updateReads=(authMock.updateReads||0)+1;return {...updates};
+        case 'checkUpdate': updates.ready='0.1.12';return {...updates};
+        case 'setAutoUpdate':
+          if(!auth || typeof message.enabled!=='boolean')throw new Error('Bad preference');
+          updates.automatic=authMock.automatic=message.enabled;return {...updates};
+        case 'installUpdate':
+          if(!auth || !updates.ready || message.version!==updates.ready || Object.keys(message).sort().join()!=='cmd,id,version')
+            throw new Error('Bad update request');
+          authMock.install=message.version;return null;
         case 'dismissDeviceOffer':
           if (!auth || platform.os!=='android' || Object.keys(message).sort().join()!=='cmd,id') throw new Error('Invalid dismissal');
           authMock.dismissals++;

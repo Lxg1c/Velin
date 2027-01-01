@@ -11,11 +11,11 @@ use std::{
     sync::Mutex,
     time::{Duration, Instant},
 };
-use velin_core::Engine;
+use velin_core::{update, Engine};
 use zeroize::{Zeroize, Zeroizing};
 
-// Activity instances are short-lived. The Java executor serializes all JNI work,
-// including lock on pause, across instances in this process.
+// The vault executor serializes all ENGINE work, including lock on pause,
+// across activity instances. The update executor never holds this mutex.
 static ENGINE: Mutex<Option<Engine>> = Mutex::new(None);
 
 fn os_action(engine: &mut Engine, req: &Value, id: u64, action: &str) -> Result<Value, String> {
@@ -49,6 +49,31 @@ fn dispatch(engine: &mut Engine, req: &Value) -> Result<Value, String> {
         Some("platform") => json!({
             "os": "android", "quick": false, "hotkey": "", "hotkeyError": false
         }),
+        Some(cmd @ ("updateStatus" | "checkUpdate" | "setAutoUpdate" | "installUpdate")) => {
+            let bad = "Некорректный запрос обновления.";
+            let fields = match cmd {
+                "updateStatus" | "checkUpdate" => 2,
+                "setAutoUpdate" if req["enabled"].is_boolean() => 3,
+                "installUpdate"
+                    if req["version"].as_str().is_some_and(|v| {
+                        !v.is_empty()
+                            && v.len() <= 32
+                            && v.bytes().all(|c| c.is_ascii_digit() || c == b'.')
+                    }) =>
+                {
+                    3
+                }
+                _ => return Err(bad.into()),
+            };
+            if id == 0 || req.as_object().map(|o| o.len()) != Some(fields) {
+                return Err(bad.into());
+            }
+            if cmd != "updateStatus" && engine.request(&json!({"cmd":"state"}))?["unlocked"] != true
+            {
+                return Err("Хранилище заблокировано.".into());
+            }
+            return Ok(json!({"update":req}));
+        }
         Some("beginPhone" | "pollPhone" | "cancelPhone" | "enablePhone" | "disablePhone") => {
             return Err("Эта операция доступна только на компьютере.".into());
         }
@@ -116,6 +141,31 @@ pub extern "system" fn Java_dev_velin_app_MainActivity_nativeRequest(
     request: JString,
 ) -> jstring {
     run(env, directory, request).unwrap_or(ptr::null_mut())
+}
+
+// Only called with the restricted request produced above. No vault material,
+// user-provided paths or endpoints cross the boundary to this worker.
+#[no_mangle]
+pub extern "system" fn Java_dev_velin_app_MainActivity_nativeUpdate(
+    mut env: JNIEnv,
+    _: JClass,
+    directory: JString,
+    request: JString,
+) -> jstring {
+    let response = (|| {
+        let dir = PathBuf::from(String::from(env.get_string(&directory).ok()?));
+        let raw = String::from(env.get_string(&request).ok()?);
+        let req: Value = serde_json::from_str(&raw).ok()?;
+        let cmd = req["cmd"].as_str()?;
+        let result = if cmd == "installUpdate" {
+            update::verified_package(&dir, req["version"].as_str()?).map(|apk| json!({"apk":apk}))
+        } else {
+            update::run(&dir, cmd, req["enabled"].as_bool()).map(|data| json!({"data":data}))
+        };
+        let body = result.unwrap_or_else(|error| json!({"error":error}));
+        Some(env.new_string(body.to_string()).ok()?.into_raw())
+    })();
+    response.unwrap_or(ptr::null_mut())
 }
 
 #[no_mangle]
@@ -336,6 +386,45 @@ pub extern "system" fn Java_dev_velin_app_AutofillActivity_nativeClose(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn update_bridge_allows_only_status_while_locked_and_never_takes_a_path() {
+        let dir = std::env::temp_dir().join(format!("velin-updates-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let mut engine = Engine::new(dir.clone());
+        let status = json!({"id":1, "cmd":"updateStatus"});
+        assert_eq!(
+            dispatch(&mut engine, &status).unwrap(),
+            json!({"update":status})
+        );
+        let commands = [
+            json!({"id":2, "cmd":"installUpdate", "version":"1.0.0"}),
+            json!({"id":3, "cmd":"checkUpdate"}),
+            json!({"id":4, "cmd":"setAutoUpdate", "enabled":true}),
+        ];
+        for req in &commands {
+            assert!(dispatch(&mut engine, req).is_err());
+        }
+        engine
+            .request(&json!({"cmd":"create", "master":"temporary update test"}))
+            .unwrap();
+        for req in &commands {
+            assert_eq!(dispatch(&mut engine, req).unwrap(), json!({"update":req}));
+        }
+        for req in [
+            json!({"id":0, "cmd":"installUpdate", "version":"1.0.0"}),
+            json!({"id":5, "cmd":"installUpdate", "version":"../../file"}),
+            json!({"id":6, "cmd":"installUpdate", "version":"1.0.0", "apk":"file.apk"}),
+            json!({"id":7, "cmd":"checkUpdate", "url":"https://example.com"}),
+            json!({"id":8, "cmd":"setAutoUpdate", "enabled":"true"}),
+            json!({"id":9, "cmd":"updateStatus", "extra":false}),
+        ] {
+            assert!(dispatch(&mut engine, &req).is_err());
+        }
+        engine.lock();
+        assert!(dispatch(&mut engine, &commands[0]).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn device_offer_is_readable_while_locked_but_dismissal_requires_an_open_vault() {

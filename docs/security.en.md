@@ -93,3 +93,11 @@ Network snapshots include vault records. Sync settings stay local. Optional WebD
 ## Restore a backup
 
 Quit Velin. Preserve the current file separately before placing a local backup in the [desktop vault directory](../README.md#back-up-your-vault). Open it offline first. A local backup can restore earlier device pairings. Check the device list before enabling sync again. To open a WebDAV snapshot, use **WebDAV** in the app.
+
+## App updates
+
+By default, the app checks the public GitHub Releases API for Lxg1c/Velin at startup and roughly every 12 hours while in use. A failed automatic check has a one-hour retry delay. GitHub and its download service see standard connection metadata including the IP address and requested files. The updater sends no vault information, credentials or device identifiers. It runs separately from vault operations. Disable automatic checks in **Settings → Updates** on each device. A manual check also downloads a newer package.
+
+The updater accepts numeric `vX.Y.Z` release tags, including published prereleases. It verifies an RSA-PSS/SHA-256 signature over the product, version and exact checksums using the [pinned public key](../core/src/update-key.txt). It downloads only the package for this platform over HTTPS and checks the file against the signed digest. Before installation it verifies the signature, version and package again. An unsigned, modified or older build cannot be installed by this flow. The update signature is separate from Windows publisher signing, Apple notarization and Android APK signing.
+
+Installation needs an explicit action from an unlocked window. Windows updates the default per-user installation. Portable copies require manual installation. Android also checks the app identity and version and requires approval in the system installer. macOS opens the verified disk image for manual replacement. A compromised device or signing machine is outside this protection.

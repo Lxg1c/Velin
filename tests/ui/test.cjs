@@ -503,6 +503,65 @@ const assert = require('node:assert/strict');
  await signIn();
  assert.equal(await offer.count(),0);
  console.log('optional Android device authentication and approval OK');
+ for(const os of ['windows','macos','android']){
+   await open(os+'-locked-enrolled',390,740);
+   await page.waitForSelector('#home');
+   assert.equal((await authStats()).prompts,1);
+   await act('lock');
+   await page.waitForSelector('#master');
+   await page.evaluate(()=>window.receive({event:'locked'}));
+   await page.waitForTimeout(140);
+   assert.equal((await authStats()).prompts,1);
+   await page.evaluate(()=>window.switchMode(false));
+   await page.waitForSelector('#home');
+   assert.equal((await authStats()).prompts,2);
+   await open(os+'-locked-enrolled-cancel-auth');
+   await page.waitForSelector('#auth .error:not(:empty)');
+   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+   await page.waitForTimeout(125);
+   assert.equal((await authStats()).prompts,1);
+   await signIn();
+   assert.equal(await offer.count(),0);
+ }
+ for(const suffix of ['manual','unavailable']){
+   await open('android-locked-enrolled-'+suffix);
+   await page.waitForSelector('#master');
+   assert.equal((await authStats()).prompts,0);
+ }
+ await open('windows-locked-enrolled-manual');
+ await page.evaluate(()=>{location.hash='windows-locked-enrolled';window.switchMode(true)});
+ await page.waitForSelector('#options');
+ assert.equal((await authStats()).prompts,1);
+ console.log('single system prompt, app / tray / quick launch, cancel, manual and idle lock OK');
+ for(const [os,width] of [['windows',920],['android',320],['macos',980]]){
+   await open(os,width,700);
+   assert.equal((await authStats()).updateReads,1);
+   assert.equal(await page.isVisible('#update-ready'),false);
+   await act('settings');
+   if(os!=='android')await settingsFit();
+   assert.ok(await page.locator('dialog header').first().evaluate(h=>h.scrollWidth<=h.clientWidth));
+   await act('updates');
+   await page.waitForSelector('#auto-update:enabled');
+   assert.equal(await page.isChecked('#auto-update'),true);
+   await page.uncheck('#auto-update');
+   await page.waitForSelector('#auto-update:enabled');
+   assert.equal((await authStats()).automatic,false);
+   await page.evaluate(()=>window.authMock.fail='checkUpdate');
+   await act('checkUpdate');
+   await page.waitForSelector('#updates .error:not(:empty)');
+   assert.equal(await page.isVisible('#updates .primary'),false);
+   await page.evaluate(()=>window.authMock.fail=null);
+   await act('checkUpdate');
+   await page.waitForSelector('#updates .primary:enabled');
+   assert.equal((await authStats()).install,undefined);
+   assert.match(await page.innerText('#update-message'),/0\.1\.12/);
+   assert.ok(await page.locator('dialog').evaluate(el=>el.scrollWidth<=el.clientWidth));
+   await act('dismiss');await page.click('#update-ready');
+   assert.equal(await page.isChecked('#auto-update'),false);
+   await act('installUpdate');
+   await page.waitForFunction(()=>window.authMock.install==='0.1.12');
+ }
+ console.log('update settings, opt-out, offline retry, narrow layouts and installation with consent OK');
  for(const [os,name] of [['windows','Windows Hello'],['macos','Touch ID']]){
    await open(os,920,720);
    await act('settings');await settingsFit();

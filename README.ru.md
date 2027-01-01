@@ -5,12 +5,12 @@
 <p align="center"><b>Менеджер паролей на Rust для Windows, Android и macOS</b><br>Храните данные локально. Переносите их по домашней сети. Выбирайте, какое поле вставить.</p>
 
 <p align="center">
-  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.10/Velin-Setup-x64.exe"><img src="docs/windows.svg" width="31%" alt="Скачать установщик Windows x64"></a>
-  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.10/Velin-Android.apk"><img src="docs/android.svg" width="31%" alt="Скачать APK Android"></a>
-  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.10/Velin-macOS-universal.dmg"><img src="docs/macos.svg" width="31%" alt="Скачать DMG Apple Silicon и Intel"></a>
+  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.11/Velin-Setup-x64.exe"><img src="docs/windows.svg" width="31%" alt="Скачать установщик Windows x64"></a>
+  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.11/Velin-Android.apk"><img src="docs/android.svg" width="31%" alt="Скачать APK Android"></a>
+  <a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.11/Velin-macOS-universal.dmg"><img src="docs/macos.svg" width="31%" alt="Скачать DMG Apple Silicon и Intel"></a>
 </p>
 
-<p align="center"><a href="https://github.com/Lxg1c/Velin/releases/tag/v0.1.10">Версия 0.1.10</a>　·　<a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.10/SHA256SUMS.txt">SHA-256</a>　·　<a href="docs/security.md">Как защищены данные</a>　·　<a href="docs/build.md">Сборка</a></p>
+<p align="center"><a href="https://github.com/Lxg1c/Velin/releases/tag/v0.1.11">Версия 0.1.11</a>　·　<a href="https://github.com/Lxg1c/Velin/releases/download/v0.1.11/SHA256SUMS.txt">SHA-256</a>　·　<a href="docs/security.md">Как защищены данные</a>　·　<a href="docs/build.md">Сборка</a></p>
 
 > [!IMPORTANT]
 > Это тестовая версия без независимого аудита безопасности. Начните с вымышленных данных. Не делайте Velin единственным местом хранения важных паролей и кодов восстановления.
@@ -32,13 +32,19 @@
 
 | Платформа | Что сделать |
 | --- | --- |
-| [Windows x64](https://github.com/Lxg1c/Velin/releases/download/v0.1.10/Velin-Setup-x64.exe) | Запустите установщик. Откройте Velin из меню «Пуск». Нужен [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Установщик без подписи издателя. |
-| [Android 8+](https://github.com/Lxg1c/Velin/releases/download/v0.1.10/Velin-Android.apk) | Откройте APK на телефоне. Поддерживаются ARM64 и x86-64. [Подробнее о мобильной версии](android/README.md). |
-| [macOS 12+](https://github.com/Lxg1c/Velin/releases/download/v0.1.10/Velin-macOS-universal.dmg) | Откройте образ и перетащите Velin в «Программы». Сборка для Apple Silicon и Intel. Запуск на Mac не проверен. Нет подписи Developer ID и нотариального заверения Apple, поэтому система может заблокировать запуск. Доступна [сборка из исходников](docs/build.md). |
+| [Windows x64](https://github.com/Lxg1c/Velin/releases/download/v0.1.11/Velin-Setup-x64.exe) | Запустите установщик. Откройте Velin из меню «Пуск». Нужен [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Установщик без подписи издателя. |
+| [Android 8+](https://github.com/Lxg1c/Velin/releases/download/v0.1.11/Velin-Android.apk) | Откройте APK на телефоне. Поддерживаются ARM64 и x86-64. [Подробнее о мобильной версии](android/README.md). |
+| [macOS 12+](https://github.com/Lxg1c/Velin/releases/download/v0.1.11/Velin-macOS-universal.dmg) | Откройте образ и перетащите Velin в «Программы». Сборка для Apple Silicon и Intel. Запуск на Mac не проверен. Нет подписи Developer ID и нотариального заверения Apple, поэтому система может заблокировать запуск. Доступна [сборка из исходников](docs/build.md). |
 
 Все три файла находятся в [Releases](https://github.com/Lxg1c/Velin/releases). Сверьте контрольную сумму скачанного файла с SHA-256 соответствующей версии.
 
 </details>
+
+## Обновления приложения
+
+Начиная с 0.1.11 Velin проверяет GitHub Releases при открытии и примерно каждые 12 часов во время работы. Если вышла новая версия, приложение скачивает её для вашего устройства и [проверяет подпись и файл](docs/security.md#обновления-приложения). GitHub видит IP-адрес запроса. Данные хранилища и аккаунтов не передаются. Отключить автопроверку или запустить её вручную можно в **Настройки → Обновления**.
+
+Когда появится кнопка **Обновить**, нажмите её и подтвердите установку. В Windows приложение перезапустится. В Android подтвердите действие в системном окне. На Mac перетащите приложение из проверенного образа в «Программы». Версии до 0.1.11 нужно один раз обновить вручную.
 
 ## Один сервис, несколько аккаунтов
 
@@ -79,6 +85,8 @@ Email и пароль уже стоят в форме для удобства. �
 | Windows или Mac | [YubiKey с настроенным слотом HMAC-SHA1](docs/security.md#вход-на-компьютере) или [подтверждение на привязанном телефоне](#как-открыть-компьютер-с-телефона). |
 | Android 11 и новее | **Настройки → Отпечаток или код экрана**. Проверку проводит Android. |
 
+Если системный вход уже включён, при открытии закрытого хранилища автоматически появится один запрос Android, Windows Hello или Touch ID. После отмены можно ввести мастер-пароль или повторить проверку кнопкой. Ручная блокировка и таймер бездействия сами по себе не запускают вход. Для входа с YubiKey или по QR-коду нажмите соответствующую кнопку.
+
 В **Настройки → Автоблокировка** можно выбрать срок бездействия от минуты до восьми часов отдельно на каждом устройстве. Чем он дольше, тем дольше записи остаются доступными. Перед уходом заблокируйте хранилище вручную. Каждый подключённый способ позволяет войти самостоятельно. Сохраните мастер-пароль для новых устройств и восстановления доступа.
 
 ## Как подключить телефон
@@ -98,7 +106,7 @@ Email и пароль уже стоят в форме для удобства. �
 
 ### Вход по отпечатку или коду экрана
 
-На совместимом телефоне с Android 11 и новее после входа по мастер-паролю появится окно **Быстрый вход**. Нажмите **Включить** и пройдите проверку Android. В следующий раз на экране входа выберите **Отпечаток или код экрана**. При каждом использовании [Android Keystore](https://developer.android.com/identity/sign-in/biometric-auth#auth-per-use) требует подтверждения сильной биометрией или системным PIN-кодом, паролем либо графическим ключом.
+На совместимом телефоне с Android 11 и новее после входа по мастер-паролю появится окно **Быстрый вход**. Нажмите **Включить** и пройдите проверку Android. При следующем открытии системный запрос появится автоматически. При каждом использовании [Android Keystore](https://developer.android.com/identity/sign-in/biometric-auth#auth-per-use) требует подтверждения сильной биометрией или системным PIN-кодом, паролем либо графическим ключом.
 
 Нажмите **Позже**, чтобы вернуться к предложению при следующем входе по мастер-паролю. Чтобы скрыть его на этом телефоне, отметьте **Больше не предлагать** и нажмите **Закрыть**. Включить быстрый вход вручную можно в разделе **Настройки → Отпечаток или код экрана**.
 

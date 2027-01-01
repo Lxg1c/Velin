@@ -105,6 +105,7 @@ module.exports = function translateDemo() {
    'Ввести мастер-пароль':'Enter master password',
    'Отпечаток или код экрана':'Fingerprint or screen lock',
    'Быстрый вход':'Quick unlock',
+   'Обновления':'Updates',
    'Открывать хранилище по отпечатку пальца или коду экрана?':'Unlock your vault with your fingerprint or screen lock?',
    'Войти сможет любой, кто знает код экрана.':'Anyone who knows your screen lock code can unlock your vault.',
    'Больше не предлагать':'Don’t ask again',

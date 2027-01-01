@@ -311,6 +311,7 @@ form[aria-busy="true"] button[type="submit"]::before {
 #sync.connected .icon { color: var(--aqua) }
 #sync.warning, .warning { color: var(--warning) }
 #sync.syncing .icon { animation: rotate .9s linear infinite }
+#update-ready { padding: 0 15px; width: auto; font-size: 14px; border-radius: 22px; background: #86f3e719; color: var(--aqua) }
 @keyframes rotate { to { transform: rotate(360deg) } }
 .panes {
   display: grid;
@@ -439,6 +440,13 @@ dialog[open] { animation: rise .2s ease-out }
 @keyframes rise { from { opacity: 0; transform: translateY(8px) scale(.98) } }
 dialog header { justify-content: space-between; margin-bottom: 18px }
 dialog header .tool { background: #e2f0ff0a; border-radius: 50% }
+dialog header .update-link { margin-left: auto; padding-inline: 0; min-height: 38px }
+#updates { display: grid; gap: 10px }
+#updates p { margin: 0 }
+#updates label { display: flex; align-items: center; gap: 11px; min-height: 44px; margin-bottom: -8px; cursor: pointer }
+#updates input[type="checkbox"] { width: 18px; height: 18px }
+#update-message { border-top: 1px solid var(--line); padding-block: 16px 6px; margin-top: 8px; font-size: 14px }
+#updates #update-hint { margin-bottom: 6px }
 dialog p { font-size: 14px; margin-bottom: 14px }
 .device-offer header { margin-bottom: 12px }
 .device-offer p:first-of-type { font-size: 16px; color: var(--text); margin-bottom: 8px }
@@ -668,6 +676,8 @@ dialog.import { width: min(560px, 100% - 24px) }
   .setup .open-existing { margin-top: 12px }
 }
 @media (max-width: 380px) {
+  dialog header:has(.update-link) { gap: 8px }
+  dialog header .update-link { font-size: 13px }
   .settings .connection .device > span { flex-basis: 100%; margin-top: 8px }
   .settings .connection .device .link { margin-left: 0 }
   .settings-grid .keys kbd { padding-inline: 5px }

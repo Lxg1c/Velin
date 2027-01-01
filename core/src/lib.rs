@@ -5,6 +5,7 @@ mod lan;
 mod model;
 mod storage;
 mod sync;
+pub mod update;
 
 use crate::{
     crypto::{Key, LOCAL},
